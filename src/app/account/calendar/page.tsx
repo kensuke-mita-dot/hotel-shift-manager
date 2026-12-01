@@ -12,7 +12,7 @@ import type { FacilitySlot } from '@/types'
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: { synced?: string; removed?: string; failed?: string; gerror?: string }
+  searchParams: { synced?: string; removed?: string; failed?: string; why?: string; gerror?: string }
 }) {
   const profile = await getMyProfile()
   if (!profile) redirect('/login')
@@ -58,7 +58,8 @@ export default async function CalendarPage({
             <span>
               Googleカレンダーに{searchParams.synced}件を反映しました
               {Number(searchParams.removed) > 0 && `（なくなったシフトの予定 ${searchParams.removed}件を削除）`}。
-              {Number(searchParams.failed) > 0 && <b className="text-hs-danger"> {searchParams.failed}件は反映できませんでした。もう一度お試しください。</b>}
+              {Number(searchParams.failed) > 0 && <b className="text-hs-danger"> {searchParams.failed}件は反映できませんでした。少し時間をおいて、もう一度押してください（入った分は重複しません）。</b>}
+              {Number(searchParams.failed) > 0 && searchParams.why && <span className="block text-xs text-hs-text-lighter mt-1">理由：{searchParams.why}</span>}
             </span>
           </div>
         )}

@@ -73,13 +73,27 @@ function eventBody(e: CalendarEvent, id: string) {
   }
 }
 
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** 混み合い（短時間に作りすぎ）なら少し待ってやり直す */
+function shouldRetry(status: number, text: string): boolean {
+  if (status === 429 || status >= 500) return true
+  return status === 403 && /rateLimitExceeded|userRateLimitExceeded|quotaExceeded|usageLimits/i.test(text)
+}
+
 async function call(token: string, method: string, url: string, body?: unknown): Promise<Response> {
-  return fetch(url, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: 'no-store',
-  })
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    })
+    if (res.ok || attempt >= 5) return res
+    const text = await res.clone().text()
+    if (!shouldRetry(res.status, text)) return res
+    await sleep(Math.min(1000 * 2 ** attempt, 8000) + Math.random() * 500)
+  }
 }
 
 /** 同時に n 件ずつ処理する */
@@ -92,16 +106,21 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 
 /** 予定を反映（作成・更新）し、期間内で今はないシフトの予定を消す */
 export async function syncToGoogle(token: string, events: CalendarEvent[], from: string, to: string):
-  Promise<{ upserted: number; removed: number; failed: number }> {
+  Promise<{ upserted: number; removed: number; failed: number; reason: string }> {
   const wanted = new Map(events.map(e => [googleEventId(e.uid.split('@')[0]), e]))
   let upserted = 0, removed = 0, failed = 0
+  let reason = ''
 
-  await pool(Array.from(wanted.entries()), 8, async ([id, e]) => {
+  // Googleは同じ人の予定を短時間にたくさん作ると断るので、同時に少しずつ・断られたら待って再試行
+  await pool(Array.from(wanted.entries()), 3, async ([id, e]) => {
     const body = eventBody(e, id)
     let res = await call(token, 'PUT', `${API}/${id}`, body)
     if (res.status === 404) res = await call(token, 'POST', API, body)
-    if (res.ok) upserted++
-    else failed++
+    if (res.ok) { upserted++; return }
+    failed++
+    const text = await res.text().catch(() => '')
+    console.error('google calendar sync failed', res.status, text.slice(0, 300))
+    if (!reason) reason = `${res.status} ${(text.match(/"message":\s*"([^"]+)"/)?.[1] ?? '').slice(0, 120)}`.trim()
   })
 
   // このツールが作った予定（目印つき）のうち、今はもうないシフトの分を消す
@@ -123,10 +142,10 @@ export async function syncToGoogle(token: string, events: CalendarEvent[], from:
     pageToken = json.nextPageToken
   } while (pageToken)
 
-  await pool(stale, 8, async id => {
+  await pool(stale, 3, async id => {
     const res = await call(token, 'DELETE', `${API}/${id}`)
     if (res.ok || res.status === 410) removed++
   })
 
-  return { upserted, removed, failed }
+  return { upserted, removed, failed, reason }
 }
