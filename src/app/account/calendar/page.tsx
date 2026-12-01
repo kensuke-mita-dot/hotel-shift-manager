@@ -1,14 +1,19 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { CalendarPlus, Download } from 'lucide-react'
+import { CalendarPlus, Download, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react'
 import { getMyProfile } from '@/lib/session'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { todayJST, addDays, weekday, WEEK_JA, cn } from '@/lib/utils'
 import { isWorkKind, KIND_COLOR } from '@/lib/shift-kinds'
 import { shiftEventTitle, googleCalendarAddUrl } from '@/lib/calendar-event'
+import { googleConfigured } from '@/lib/google-calendar'
 import type { FacilitySlot } from '@/types'
 
-export default async function CalendarPage() {
+export default async function CalendarPage({
+  searchParams,
+}: {
+  searchParams: { synced?: string; removed?: string; failed?: string; gerror?: string }
+}) {
   const profile = await getMyProfile()
   if (!profile) redirect('/login')
   if (profile.role !== 'admin') redirect('/staff/schedule')
@@ -42,10 +47,46 @@ export default async function CalendarPage() {
           </p>
         </div>
 
+        {/* 反映の結果 */}
+        {searchParams.gerror ? (
+          <div className="flex items-start gap-2 bg-hs-danger-bg border border-hs-danger-border rounded-btn px-3 py-2.5 text-sm text-hs-danger">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />{searchParams.gerror}
+          </div>
+        ) : searchParams.synced !== undefined && (
+          <div className="flex items-start gap-2 bg-green-50 border border-green-200 rounded-btn px-3 py-2.5 text-sm text-green-800">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            <span>
+              Googleカレンダーに{searchParams.synced}件を反映しました
+              {Number(searchParams.removed) > 0 && `（なくなったシフトの予定 ${searchParams.removed}件を削除）`}。
+              {Number(searchParams.failed) > 0 && <b className="text-hs-danger"> {searchParams.failed}件は反映できませんでした。もう一度お試しください。</b>}
+            </span>
+          </div>
+        )}
+
+        {/* ボタン一発で反映（Google連携） */}
+        <section className="bg-white rounded-card border border-hs-border p-5 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-hs-text">ボタン一発で全日程を反映<span className="ml-2 text-[11px] font-normal text-hs-blue">おすすめ</span></h2>
+            <p className="text-xs text-hs-text-sub mt-0.5">
+              今日以降の公開済みシフト（{shifts.length}件。休み・有給を含む）を、自分のGoogleカレンダーに入れます。
+              何度押しても重複しません。シフトを変えたあとに押すと、その日の予定も新しくなります。
+            </p>
+          </div>
+          {googleConfigured() ? (
+            <a href="/api/google/start"
+              className="h-10 px-4 inline-flex items-center gap-2 rounded-btn text-sm font-medium bg-hs-blue text-white">
+              <RefreshCw className="w-4 h-4" />Googleカレンダーに全日程を反映
+            </a>
+          ) : (
+            <p className="text-xs text-hs-text-lighter">Google連携の設定がまだのため使えません（設定後に使えるようになります）。</p>
+          )}
+          <p className="text-xs text-hs-text-lighter">押すとGoogleの画面が開くので、会社のアカウントを選んで許可してください。反映されるのはメインのカレンダー（自分の名前のカレンダー）です。</p>
+        </section>
+
         {/* まとめて追加（.ics をダウンロードして自分のカレンダーに取り込む） */}
         <section className="bg-white rounded-card border border-hs-border p-5 space-y-3">
           <div>
-            <h2 className="text-sm font-semibold text-hs-text">全日程をまとめて追加する<span className="ml-2 text-[11px] font-normal text-hs-blue">おすすめ</span></h2>
+            <h2 className="text-sm font-semibold text-hs-text">ファイルでまとめて追加する</h2>
             <p className="text-xs text-hs-text-sub mt-0.5">今日以降の公開済みシフト（{shifts.length}件。休み・有給を含む）を、自分のカレンダーに一度に入れます。</p>
           </div>
           <a href="/api/calendar/download"

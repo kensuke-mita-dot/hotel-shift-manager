@@ -18,7 +18,7 @@ dot Inc. の5施設（BHJ・MAHT・BHKK・MAHNM・MAHB）向けのシフト管�
 | 月間 | `/admin/monthly` | 1か月をスタッフ×日の表で入力（朝・夕・朝夕通し・夜・浮き・休み・有給）。日数・希望の採用率。施設ごとに公開 |
 | 希望 | `/admin/requests` | スタッフの希望一覧と代理入力 |
 | 人件費 | `/admin/cost` | 下書きを含むシフト × 時給・交通費の見込み |
-| カレンダー連携 | `/account/calendar` | 管理者が自分の公開済みシフトを Googleカレンダーに終日の予定として追加（まとめて .ics を取り込む／1件ずつ追加） |
+| カレンダー連携 | `/account/calendar` | 管理者が自分の公開済みシフト（休み・有給含む）を Googleカレンダーに終日の予定で反映。ボタン一発（Google連携：`/api/google/start` → `callback`、トークンは保存しない）／.ics を取り込む／1件ずつ追加 |
 | スタッフ | `/admin/staff` | 追加（ID＋PIN発行）・氏名/所属/時給/交通費の編集・PIN再発行・提出期限の延長・停止 |
 | 確定シフト | `/staff/schedule` | 公開済みの自分のシフト |
 | 希望入力 | `/staff/requests` | 来月から3か月分の希望を提出 |
@@ -107,6 +107,7 @@ npm install
 #   NEXT_PUBLIC_SUPABASE_URL=...
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 #   SUPABASE_SERVICE_ROLE_KEY=...      ← 公開しないこと
+#   GOOGLE_CLIENT_ID=... / GOOGLE_CLIENT_SECRET=...  ← Googleカレンダー連携用（なくても他は動く）
 npm run dev        # http://localhost:3000
 ```
 
