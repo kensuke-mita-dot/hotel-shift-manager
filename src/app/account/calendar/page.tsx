@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { CalendarPlus, Download } from 'lucide-react'
 import { getMyProfile } from '@/lib/session'
@@ -7,8 +6,6 @@ import { createAdminClient } from '@/lib/supabase-admin'
 import { todayJST, addDays, weekday, WEEK_JA, cn } from '@/lib/utils'
 import { isWorkKind, KIND_COLOR } from '@/lib/shift-kinds'
 import { shiftEventTitle, googleCalendarAddUrl } from '@/lib/calendar-event'
-import { CopyButton } from '@/components/admin/CopyButton'
-import { CalendarActions } from './CalendarActions'
 import type { FacilitySlot } from '@/types'
 
 export default async function CalendarPage() {
@@ -16,23 +13,17 @@ export default async function CalendarPage() {
   if (!profile) redirect('/login')
   if (profile.role !== 'admin') redirect('/staff/schedule')
 
-  // 本人の行・本人のシフトだけを service role で読む
+  // 本人のシフトだけを service role で読む
   const db = createAdminClient()
   const today = todayJST()
   const until = addDays(today, 62)
-  const [pRes, shRes, fRes, slRes, ntRes] = await Promise.all([
-    db.from('profiles').select('calendar_token').eq('id', profile.id).maybeSingle(),
+  const [shRes, fRes, slRes, ntRes] = await Promise.all([
     db.from('published_shifts').select('id, facility_id, date, kind, start_time, end_time')
       .eq('staff_id', profile.id).gte('date', today).lte('date', until).order('date').order('start_time'),
     db.from('facilities').select('id, name'),
     db.from('facility_slots').select('*'),
     db.from('shift_notes').select('date, note').eq('staff_id', profile.id).gte('date', today).lte('date', until),
   ])
-  const token = (pRes.data as { calendar_token?: string | null } | null)?.calendar_token ?? null
-  const h = headers()
-  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'dot-hotel-shift.vercel.app'
-  const proto = h.get('x-forwarded-proto') ?? 'https'
-  const url = token ? `${proto}://${host}/api/calendar/${token}.ics` : null
 
   const slots = (slRes.data ?? []) as FacilitySlot[]
   const facilityName = new Map((fRes.data ?? []).map(f => [f.id as string, f.name as string]))
@@ -109,36 +100,6 @@ export default async function CalendarPage() {
               })}
             </ul>
           )}
-        </section>
-
-        {/* まとめて自動で（購読） */}
-        <section className="bg-white rounded-card border border-hs-border p-5 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-hs-text">まとめて自動で入れる（購読URL）</h2>
-            <p className="text-xs text-hs-text-sub mt-0.5">
-              一度登録すると、公開したシフトが自動で入ります（同じく終日の予定）。自分のカレンダーとは別の「HOTEL SHIFT」というカレンダーとして表示されます。
-            </p>
-          </div>
-          {url ? (
-            <div>
-              <div className="flex items-center gap-2">
-                <input readOnly value={url} aria-label="購読URL"
-                  className="flex-1 min-w-0 h-10 px-3 rounded-btn border border-hs-input-border bg-hs-gray-lighter text-sm font-mono" />
-                <CopyButton text={url} label="URLをコピー">コピー</CopyButton>
-              </div>
-              <p className="text-xs text-hs-danger mt-1.5">このURLを知っている人は誰でもあなたのシフトを見られます。他の人に共有しないでください。</p>
-            </div>
-          ) : null}
-          <CalendarActions hasUrl={!!url} />
-          <details className="text-xs text-hs-text-sub">
-            <summary className="cursor-pointer select-none">登録のしかた</summary>
-            <ol className="list-decimal pl-5 mt-2 space-y-1">
-              <li>URLを発行して「コピー」</li>
-              <li>パソコンでGoogleカレンダーを開き、左の「他のカレンダー」の「＋」→「URLで追加」</li>
-              <li>URLを貼り付けて「カレンダーを追加」</li>
-            </ol>
-            <p className="mt-2">スマホのアプリからは追加できません。Google側の取り込みは数時間〜1日おきです。</p>
-          </details>
         </section>
 
         <p className="text-center text-sm">
