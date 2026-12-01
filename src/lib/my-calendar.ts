@@ -1,6 +1,6 @@
 // src/lib/my-calendar.ts
 // 本人の公開済みシフトを、終日の予定（Googleカレンダーの一番上の欄）の一覧にする。
-// 購読URL（/api/calendar/<token>.ics）とまとめてダウンロード（/api/calendar/download）で共通。
+// まとめてダウンロード（/api/calendar/download）で使う。
 import { createAdminClient } from '@/lib/supabase-admin'
 import { isWorkKind } from '@/lib/shift-kinds'
 import { shiftEventTitle } from '@/lib/calendar-event'

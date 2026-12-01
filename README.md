@@ -18,7 +18,7 @@ dot Inc. の5施設（BHJ・MAHT・BHKK・MAHNM・MAHB）向けのシフト管�
 | 月間 | `/admin/monthly` | 1か月をスタッフ×日の表で入力（朝・夕・朝夕通し・夜・浮き・休み・有給）。日数・希望の採用率。施設ごとに公開 |
 | 希望 | `/admin/requests` | スタッフの希望一覧と代理入力 |
 | 人件費 | `/admin/cost` | 下書きを含むシフト × 時給・交通費の見込み |
-| カレンダー連携 | `/account/calendar` | 管理者が自分の公開済みシフトを Googleカレンダーに出す購読URLを発行（`/api/calendar/<token>.ics`） |
+| カレンダー連携 | `/account/calendar` | 管理者が自分の公開済みシフトを Googleカレンダーに終日の予定として追加（まとめて .ics を取り込む／1件ずつ追加） |
 | スタッフ | `/admin/staff` | 追加（ID＋PIN発行）・氏名/所属/時給/交通費の編集・PIN再発行・提出期限の延長・停止 |
 | 確定シフト | `/staff/schedule` | 公開済みの自分のシフト |
 | 希望入力 | `/staff/requests` | 来月から3か月分の希望を提出 |
@@ -93,7 +93,7 @@ design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照
 | 010_float_covers_slot | 浮きを人数に数える枠（`covers_slot`）、重複していた有給の整理 |
 | 011_fix_publish_shifts | 公開（publish_shifts）が「staff_id is ambiguous」で失敗する不具合の修正 |
 | 012_mahnm_morning_time | MAHNM の朝勤を 09:00-17:00 に（入力済み・公開済みのシフトも） |
-| 013_calendar_order_notes | カレンダー購読用トークン、施設内の並び順、人×日のメモ（shift_notes） |
+| 013_calendar_order_notes | 施設内の並び順、人×日のメモ（shift_notes）。profiles.calendar_token は購読URLをやめたため未使用 |
 
 DBを変える変更を入れるときは、新しい番号のファイルを追加し、本番で実行してからアプリをデプロイする。
 

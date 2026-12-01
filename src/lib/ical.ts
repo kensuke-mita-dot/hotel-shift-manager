@@ -1,5 +1,5 @@
 // src/lib/ical.ts
-// Googleカレンダーなどで購読できる iCalendar（.ics）を作る。
+// Googleカレンダーなどに取り込める iCalendar（.ics）を作る。
 // 時刻はすべて日本時間（Asia/Tokyo）で書くので、カレンダー側の表示も日本時間で正しく出る。
 
 export interface IcalEvent {
@@ -48,8 +48,6 @@ export function buildIcal(calName: string, events: IcalEvent[], now = new Date()
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${icalEscape(calName)}`,
     'X-WR-TIMEZONE:Asia/Tokyo',
-    'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
-    'X-PUBLISHED-TTL:PT1H',
     'BEGIN:VTIMEZONE',
     'TZID:Asia/Tokyo',
     'BEGIN:STANDARD',
