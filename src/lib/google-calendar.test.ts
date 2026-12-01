@@ -32,7 +32,7 @@ describe('Googleカレンダーへの反映', () => {
       { uid: 'aaaa1111@dot-hotel-shift', date: '2026-12-02', summary: 'MAHB 朝 8-17' },
       { uid: 'bbbb2222@dot-hotel-shift', date: '2026-12-03', summary: '休み' },
     ], '2026-12-01', '2027-06-01')
-    expect(r).toEqual({ upserted: 2, removed: 1, failed: 0 })
+    expect(r).toEqual({ upserted: 2, removed: 1, failed: 0, reason: '' })
     expect(calls.some(c => c.startsWith('POST'))).toBe(true)
     expect(calls).toContain('DELETE https://www.googleapis.com/calendar/v3/calendars/primary/events/hsold9999')
     expect(calls.some(c => c.includes('hsaaaa1111') && c.startsWith('DELETE'))).toBe(false)
