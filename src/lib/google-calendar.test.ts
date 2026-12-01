@@ -29,8 +29,8 @@ describe('Googleカレンダーへの反映', () => {
       return new Response('{}', { status: 500 })
     }))
     const r = await syncToGoogle('tok', [
-      { uid: 'aaaa1111@dot-hotel-shift', date: '2026-12-02', allDay: true, summary: 'MAHB 朝 8-17' },
-      { uid: 'bbbb2222@dot-hotel-shift', date: '2026-12-03', allDay: true, summary: '休み' },
+      { uid: 'aaaa1111@dot-hotel-shift', date: '2026-12-02', summary: 'MAHB 朝 8-17' },
+      { uid: 'bbbb2222@dot-hotel-shift', date: '2026-12-03', summary: '休み' },
     ], '2026-12-01', '2027-06-01')
     expect(r).toEqual({ upserted: 2, removed: 1, failed: 0 })
     expect(calls.some(c => c.startsWith('POST'))).toBe(true)

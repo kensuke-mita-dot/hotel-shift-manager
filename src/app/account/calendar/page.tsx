@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { CalendarPlus, Download, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react'
+import { CalendarPlus, CheckCircle2, AlertTriangle, RefreshCw, ChevronDown } from 'lucide-react'
 import { getMyProfile } from '@/lib/session'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { todayJST, addDays, weekday, WEEK_JA, cn } from '@/lib/utils'
@@ -83,31 +83,15 @@ export default async function CalendarPage({
           <p className="text-xs text-hs-text-lighter">押すとGoogleの画面が開くので、会社のアカウントを選んで許可してください。反映されるのはメインのカレンダー（自分の名前のカレンダー）です。</p>
         </section>
 
-        {/* まとめて追加（.ics をダウンロードして自分のカレンダーに取り込む） */}
-        <section className="bg-white rounded-card border border-hs-border p-5 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-hs-text">ファイルでまとめて追加する</h2>
-            <p className="text-xs text-hs-text-sub mt-0.5">今日以降の公開済みシフト（{shifts.length}件。休み・有給を含む）を、自分のカレンダーに一度に入れます。</p>
-          </div>
-          <a href="/api/calendar/download"
-            className={cn('h-10 px-4 inline-flex items-center gap-2 rounded-btn text-sm font-medium',
-              shifts.length ? 'bg-hs-blue text-white' : 'bg-hs-gray-light text-hs-text-lighter pointer-events-none')}>
-            <Download className="w-4 h-4" />全日程をダウンロード（.ics）
-          </a>
-          <ol className="list-decimal pl-5 space-y-1 text-xs text-hs-text-sub">
-            <li>上のボタンでファイルをダウンロード</li>
-            <li>パソコンでGoogleカレンダーを開き、右上の歯車 →「設定」→ 左の「インポート / エクスポート」</li>
-            <li>「パソコンからファイルを選択」でダウンロードしたファイルを選び、「カレンダーに追加」で<b>自分のカレンダー</b>を選んで「インポート」</li>
-          </ol>
-          <p className="text-xs text-hs-text-lighter">公開後にシフトが変わった日は、カレンダー上で直すか、下の「1件ずつ追加」で入れ直してください。</p>
-        </section>
-
-        {/* 1件ずつ追加（自分のカレンダーに直接入る） */}
-        <section className="bg-white rounded-card border border-hs-border">
-          <div className="px-5 pt-4 pb-2">
-            <h2 className="text-sm font-semibold text-hs-text">1件ずつ追加する</h2>
-            <p className="text-xs text-hs-text-sub mt-0.5">「追加」を押すとGoogleカレンダーの登録画面が開きます。「保存」で自分のカレンダーに入ります。</p>
-          </div>
+        {/* 反映される予定の一覧（予備：1件ずつ追加。社外のGoogleアカウントに入れたいときなど） */}
+        <details className="group bg-white rounded-card border border-hs-border">
+          <summary className="flex items-center justify-between gap-2 px-5 py-3.5 cursor-pointer select-none list-none">
+            <span className="text-sm font-semibold text-hs-text">反映される予定を見る（{shifts.length}件）</span>
+            <ChevronDown className="w-4 h-4 text-hs-text-lighter transition-transform group-open:rotate-180" />
+          </summary>
+          <p className="px-5 pb-2 text-xs text-hs-text-sub">
+            「追加」を押すと1件ずつGoogleカレンダーに登録できます。会社以外のGoogleアカウントに入れたいときや、上のボタンがうまく動かないときに使ってください。
+          </p>
           {shifts.length === 0 ? (
             <p className="px-5 pb-5 text-sm text-hs-text-lighter">これから先の公開済みシフトはありません。</p>
           ) : (
@@ -142,7 +126,7 @@ export default async function CalendarPage({
               })}
             </ul>
           )}
-        </section>
+        </details>
 
         <p className="text-center text-sm">
           <Link href="/admin/daily" className="text-hs-text-sub underline">管理画面に戻る</Link>

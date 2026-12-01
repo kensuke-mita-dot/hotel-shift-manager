@@ -3,7 +3,7 @@
 // ・トークンは保存しない（ボタンを押すたびにGoogleの許可画面を通り、その場で反映して捨てる）
 // ・予定には決まったIDと目印（hotelshift=1）を付けるので、何度反映しても重複しない
 // ・今は公開されていないシフトの予定（変更・削除された日）は、反映のときに消す
-import type { IcalEvent } from '@/lib/ical'
+import type { CalendarEvent } from '@/lib/calendar-event'
 import { nextDay } from '@/lib/calendar-event'
 
 export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
@@ -59,7 +59,7 @@ export function googleEventId(shiftId: string): string {
   return 'hs' + shiftId.toLowerCase().replace(/[^0-9a-v]/g, '')
 }
 
-function eventBody(e: IcalEvent, id: string) {
+function eventBody(e: CalendarEvent, id: string) {
   return {
     id,
     summary: e.summary,
@@ -91,7 +91,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 }
 
 /** 予定を反映（作成・更新）し、期間内で今はないシフトの予定を消す */
-export async function syncToGoogle(token: string, events: IcalEvent[], from: string, to: string):
+export async function syncToGoogle(token: string, events: CalendarEvent[], from: string, to: string):
   Promise<{ upserted: number; removed: number; failed: number }> {
   const wanted = new Map(events.map(e => [googleEventId(e.uid.split('@')[0]), e]))
   let upserted = 0, removed = 0, failed = 0

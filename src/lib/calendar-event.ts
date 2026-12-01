@@ -3,6 +3,16 @@
 // 予定は「終日」（Googleカレンダーの一番上、GMT+9 の欄）に「MAHB 夕 13-22」「休み」「有給」のように出す。
 import type { FacilitySlot } from '@/types'
 
+/** カレンダーに入れる予定（終日） */
+export interface CalendarEvent {
+  /** シフトごとに決まる識別子（例：<シフトID>@dot-hotel-shift） */
+  uid: string
+  date: string        // 'YYYY-MM-DD'
+  summary: string
+  location?: string
+  description?: string
+}
+
 /** 勤務の短い呼び名（朝・夕・夜・朝夕・浮き・基本） */
 export function shiftKindShort(kind: string, slots: FacilitySlot[], facilityId: string): string {
   if (kind === 'both') return '朝夕'
