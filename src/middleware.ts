@@ -105,6 +105,7 @@ async function getDestination(
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // api/calendar はGoogleカレンダーがログインなしで読むので通さない（URLのトークンで本人を確認）
+    '/((?!_next/static|_next/image|favicon.ico|api/calendar|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

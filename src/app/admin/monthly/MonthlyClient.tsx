@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Send, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { publishMonth, setCellShift, type MonthBoard, type BoardShift } from '@/app/actions/board'
+import { publishMonth, setCellShift, setShiftNote, type MonthBoard, type BoardShift } from '@/app/actions/board'
 import { KIND_SHORT, KIND_COLOR, KIND_CUSTOM, KIND_OFF, KIND_PAID, hhmm, boardRows, bothTimes, isWorkKind, kindLabel, slotName, LEAVE_KINDS } from '@/lib/shift-kinds'
 import { requestText, adoptionStats } from '@/lib/requests'
 import { coversSlot, runAllChecks } from '@/lib/rules'
@@ -43,6 +43,11 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
   // 画面上のシフト（保存は1マスずつ。表示は先に反映し、サーバーの最新が届いたら置き換え）
   const [allShifts, setAllShifts] = useState<BoardShift[]>(board.checkShifts)
   useEffect(() => { setAllShifts(board.checkShifts) }, [board.checkShifts])
+
+  // 人×日のメモ（staff|date → メモ）
+  const [notes, setNotes] = useState(() => new Map(board.notes.map(n => [`${n.staff_id}|${n.date}`, n.note])))
+  useEffect(() => { setNotes(new Map(board.notes.map(n => [`${n.staff_id}|${n.date}`, n.note]))) }, [board.notes])
+  const [noteDraft, setNoteDraft] = useState('')
   // 下の集計やマスの表示はこの2つから作る（同じ配列を使い回して、再計算を必要なときだけにする）
   const monthShifts = useMemo(
     () => allShifts.filter(s => s.date >= `${month}-01` && s.date <= `${month}-${pad(days)}`),
@@ -187,6 +192,8 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
   /** 1マス分を保存して次の日へ（kind = null で外す） */
   const saveCell = (cell: { staffId: string; date: string; facilityId: string }, kind: string | null) => {
     if (!editable) return
+    // 書きかけのメモがあれば一緒に保存（シフトを押すと次の日へ進むため）
+    saveNote()
     // 外すとき、この施設に何もなく他の施設の休み・有給だけがあるなら、それを外す
     const leave = leaveBy.get(`${cell.staffId}|${cell.date}`)
     const hasHere = allShifts.some(x => x.staff_id === cell.staffId && x.date === cell.date && x.facility_id === cell.facilityId)
@@ -243,6 +250,25 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
 
   // マスを選んだら、浮きの時刻と「人数に数える枠」を今のシフト（なければ時間指定の希望）に合わせる
   const selKey = selected ? `${selected.staffId}|${selected.date}|${selected.facilityId}` : ''
+  // マスを選んだら、メモ欄をそのマスのメモに合わせる
+  const selNoteKey = selected ? `${selected.staffId}|${selected.date}` : ''
+  useEffect(() => { setNoteDraft(notes.get(selNoteKey) ?? '') },
+    // マスが変わったときだけ合わせる（入力途中の値を上書きしない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selNoteKey])
+  const saveNote = () => {
+    if (!selected) return
+    const key = `${selected.staffId}|${selected.date}`
+    const text = noteDraft.trim()
+    if ((notes.get(key) ?? '') === text) return
+    const before = notes
+    setNotes(prev => { const next = new Map(prev); if (text) next.set(key, text); else next.delete(key); return next })
+    start(async () => {
+      const r = await setShiftNote(selected.staffId, selected.date, text)
+      if (r.error) { toast.error(r.error); setNotes(before); return }
+      toast.success(text ? 'メモを保存しました' : 'メモを消しました')
+    })
+  }
   useEffect(() => {
     if (!selected) return
     const cur = monthShifts.find(x => x.staff_id === selected.staffId && x.date === selected.date
@@ -402,9 +428,12 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
                     const cls = cn('block w-full min-h-[28px] rounded',
                       warn ? 'ring-2 ring-hs-danger' : 'hover:ring-1 hover:ring-hs-blue-border',
                       isSel && 'ring-2 ring-hs-blue')
-                    const title = [req.length ? `希望：${requestText(req)}` : '', warn].filter(Boolean).join('\n') || undefined
+                    const note = notes.get(`${s.id}|${d}`)
+                    const title = [req.length ? `希望：${requestText(req)}` : '', note ? `メモ：${note}` : '', warn].filter(Boolean).join('\n') || undefined
                     return (
-                      <td key={d} className="p-0.5 border-b border-l border-hs-border text-center align-middle">
+                      <td key={d} className="relative p-0.5 border-b border-l border-hs-border text-center align-middle">
+                        {/* メモがあるマスは右上に印 */}
+                        {note && <span aria-label="メモあり" className="pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[7px] border-l-[7px] border-t-amber-400 border-l-transparent" />}
                         {editable ? (
                           <button onClick={() => setSelected({ staffId: s.id, date: d, facilityId: facilityForCell(s.id, d) })} className={cls} title={title}>
                             {chips}{reqHint}
@@ -561,7 +590,18 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
                 </button>
               </span>
             </div>
-            <p className="text-[11px] text-hs-text-lighter mt-2">押すとすぐ保存して次の日へ進みます（下書き。スタッフに見えるのは「公開」後）。</p>
+            <div className="flex items-center gap-2 mt-2">
+              <input value={noteDraft} onChange={e => setNoteDraft(e.target.value)} maxLength={200}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); saveNote() } }}
+                placeholder="メモ（例：研修のため10時入り）。本人の確定シフトにも出ます"
+                aria-label="この日のメモ"
+                className="flex-1 min-w-0 h-9 px-3 rounded-btn border border-hs-input-border text-base md:text-sm" />
+              <button onClick={saveNote} disabled={(notes.get(selNoteKey) ?? '') === noteDraft.trim()}
+                className="h-9 px-3 rounded-btn text-sm border border-hs-border bg-white text-hs-text disabled:opacity-40">
+                {noteDraft.trim() || !notes.get(selNoteKey) ? 'メモを保存' : 'メモを消す'}
+              </button>
+            </div>
+            <p className="text-[11px] text-hs-text-lighter mt-2">シフトのボタンは押すとすぐ保存して次の日へ進みます（下書き。スタッフに見えるのは「公開」後）。メモは保存した時点で本人に見えます。</p>
           </div>
         </div>
       )}

@@ -33,6 +33,12 @@ export async function Navbar() {
 
       <div className="flex items-center flex-shrink-0 ml-3">
       {profile?.role === 'admin' && (
+        <Link href="/account/calendar"
+          className="text-sm text-hs-text-light hover:text-hs-text px-2 py-1 rounded transition-colors min-h-tap inline-flex items-center">
+          カレンダー連携
+        </Link>
+      )}
+      {profile?.role === 'admin' && (
         <Link href="/account/password"
           className="text-sm text-hs-text-light hover:text-hs-text px-2 py-1 rounded transition-colors min-h-tap inline-flex items-center">
           パスワード変更

@@ -12,6 +12,8 @@ export interface FacilityBadge {
   facilityId: string
   facilityName: string
   isPrimary: boolean
+  /** この施設の中での並び順（未設定は null） */
+  sortOrder: number | null
 }
 
 export interface StaffPayInfo {
@@ -35,6 +37,8 @@ export interface StaffListItem {
   pay: StaffPayInfo
   submittedAt: string | null
   extendedUntil: string | null
+  /** 主な所属の施設の中での並び順（未設定は null） */
+  sortOrder: number | null
 }
 
 const NO_PAY: StaffPayInfo = { hourlyWage: null, transportType: 'per_shift', transportAmount: 0 }
@@ -55,7 +59,7 @@ export async function fetchStaffList(): Promise<{ staff: StaffListItem[]; error?
     admin.from('profiles')
       .select('id, full_name, email, login_id, must_change_pin, role, is_active, is_staff')
       .order('full_name'),
-    admin.from('staff_facilities').select('staff_id, facility_id, is_primary, facilities(name)'),
+    admin.from('staff_facilities').select('staff_id, facility_id, is_primary, sort_order, facilities(name)'),
     admin.from('request_submissions')
       .select('staff_id, submitted_at, extended_until')
       .eq('month', `${nextMonthJST()}-01`),
@@ -75,6 +79,7 @@ export async function fetchStaffList(): Promise<{ staff: StaffListItem[]; error?
       facilityId: sf.facility_id,
       facilityName: (sf.facilities as unknown as { name: string } | null)?.name ?? sf.facility_id,
       isPrimary: sf.is_primary,
+      sortOrder: sf.sort_order ?? null,
     })
     sfMap.set(sf.staff_id, arr)
   }
@@ -111,10 +116,11 @@ export async function fetchStaffList(): Promise<{ staff: StaffListItem[]; error?
       pay: payMap.get(p.id) ?? NO_PAY,
       submittedAt: sub?.submittedAt ?? null,
       extendedUntil: sub?.extendedUntil ?? null,
+      sortOrder: facs[0]?.sortOrder ?? null,
     }
   })
 
-  // 主な所属の施設順（BHJ → MAHT → BHKK → MAHNM → MAHB → 未設定）、同じ施設内は管理者→ログインID順
+  // 主な所属の施設順（BHJ → MAHT → BHKK → MAHNM → MAHB → 未設定）、同じ施設内は決めた順番 → 管理者 → ログインID順
   const main = (x: StaffListItem) => x.facilities.find(f => f.isPrimary)?.facilityId ?? x.facilities[0]?.facilityId ?? null
   staff.sort((a, b) => facilityRank(main(a)) - facilityRank(main(b))
     || compareStaffInFacility({ ...a, isAdmin: a.role === 'admin' }, { ...b, isAdmin: b.role === 'admin' }))
@@ -372,5 +378,24 @@ export async function updateRole(userId: string, role: UserRole): Promise<{ erro
   const { error } = await admin.from('profiles').update({ role }).eq('id', userId)
   if (error) return { error: error.message }
   revalidatePath('/admin/staff')
+  return {}
+}
+
+// ─── 施設の中での並び順 ──────────────────────────────────────
+/** staffIds の順に、その施設での並び順（1, 2, 3…）を保存する */
+export async function setStaffOrder(facilityId: string, staffIds: string[]): Promise<{ error?: string }> {
+  const guard = await requireAdmin()
+  if ('error' in guard) return { error: guard.error }
+  if (staffIds.length === 0 || staffIds.length > 200) return { error: '並び替えの対象が不正です' }
+
+  const admin = createAdminClient()
+  const results = await Promise.all(staffIds.map((id, i) =>
+    admin.from('staff_facilities').update({ sort_order: i + 1 }).eq('staff_id', id).eq('facility_id', facilityId)))
+  const err = results.find(r => r.error)?.error
+  if (err) {
+    const hint = /sort_order/.test(err.message) ? '（Supabase に 013 の SQL が未適用の可能性があります）' : ''
+    return { error: err.message + hint }
+  }
+  revalidatePath('/admin', 'layout')
   return {}
 }
