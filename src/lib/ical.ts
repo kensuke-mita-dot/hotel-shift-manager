@@ -5,8 +5,10 @@
 export interface IcalEvent {
   uid: string
   date: string        // 'YYYY-MM-DD'
-  start: string       // 'HH:MM' or 'HH:MM:SS'
-  end: string         // 終了が開始以前なら翌日扱い（夜勤）
+  /** 終日の予定にする（Googleカレンダーの一番上の欄に出る）。true なら start/end は使わない */
+  allDay?: boolean
+  start?: string      // 'HH:MM' or 'HH:MM:SS'
+  end?: string        // 終了が開始以前なら翌日扱い（夜勤）
   summary: string
   location?: string
   description?: string
@@ -34,11 +36,7 @@ export function foldLine(line: string): string {
 const ymd = (date: string) => date.replace(/-/g, '')
 const hms = (t: string) => t.slice(0, 5).replace(':', '') + '00'
 
-function nextDay(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + 1)
-  return d.toISOString().slice(0, 10)
-}
+import { nextDay } from '@/lib/calendar-event'
 
 export function buildIcal(calName: string, events: IcalEvent[], now = new Date()): string {
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
@@ -63,13 +61,20 @@ export function buildIcal(calName: string, events: IcalEvent[], now = new Date()
     'END:VTIMEZONE',
   ]
   for (const e of events) {
-    const overnight = e.end.slice(0, 5) <= e.start.slice(0, 5)
+    let when: string[]
+    if (e.allDay || !e.start || !e.end) {
+      when = [`DTSTART;VALUE=DATE:${ymd(e.date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(e.date))}`]
+    } else {
+      const overnight = e.end.slice(0, 5) <= e.start.slice(0, 5)
+      when = [`DTSTART;TZID=Asia/Tokyo:${ymd(e.date)}T${hms(e.start)}`,
+        `DTEND;TZID=Asia/Tokyo:${ymd(overnight ? nextDay(e.date) : e.date)}T${hms(e.end)}`]
+    }
     lines.push(
       'BEGIN:VEVENT',
       `UID:${e.uid}`,
       `DTSTAMP:${stamp}`,
-      `DTSTART;TZID=Asia/Tokyo:${ymd(e.date)}T${hms(e.start)}`,
-      `DTEND;TZID=Asia/Tokyo:${ymd(overnight ? nextDay(e.date) : e.date)}T${hms(e.end)}`,
+      ...when,
+      'TRANSP:TRANSPARENT',
       `SUMMARY:${icalEscape(e.summary)}`,
       ...(e.location ? [`LOCATION:${icalEscape(e.location)}`] : []),
       ...(e.description ? [`DESCRIPTION:${icalEscape(e.description)}`] : []),
