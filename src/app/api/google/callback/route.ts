@@ -40,7 +40,8 @@ export async function GET(req: Request) {
     const events = await myShiftEvents(me.id, from, to)
     if (!events) return fail('シフトを読み込めませんでした')
     const r = await syncToGoogle(token, events, from, to)
-    return back(`synced=${r.upserted}&removed=${r.removed}&failed=${r.failed}`)
+    const why = r.failed > 0 && r.reason ? `&why=${encodeURIComponent(r.reason)}` : ''
+    return back(`synced=${r.upserted}&removed=${r.removed}&failed=${r.failed}${why}`)
   } catch (e) {
     return fail(e instanceof Error ? e.message : 'Googleカレンダーへの反映に失敗しました')
   }
