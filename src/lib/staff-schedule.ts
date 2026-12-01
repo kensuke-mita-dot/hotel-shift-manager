@@ -1,6 +1,6 @@
 // src/lib/staff-schedule.ts
 // スタッフの「確定シフト → 施設」タブ用の読み込み（サーバー側だけで使う）。
-// 同僚の名前や MAHB のシフトは RLS では読めないので、service role で読む。
+// 同僚の名前・メモや MAHB のシフトは RLS では読めないので、service role で読む。
 // そのかわり、読める施設は「本人の所属施設 ＋ MAHB（社員が滞在することがあるため全員に公開）」に限る。
 import { createClient } from '@/lib/supabase-server'
 import { createAdminClient } from '@/lib/supabase-admin'
@@ -17,6 +17,8 @@ export interface TeamShift {
   kind: string
   start: string
   end: string
+  /** 管理者が入れたその日のメモ（人×日） */
+  note?: string
 }
 
 export interface TeamSchedule {
@@ -54,19 +56,21 @@ export async function loadTeamSchedule(userId: string, month: string, requested:
 
   const { from, to } = monthRange(month)
   const db = createAdminClient()
-  // シフト・枠・名前を同時に読む（名前は人数が少ないので全員分）
-  const [shRes, slRes, pRes] = await Promise.all([
+  // シフト・枠・名前・メモを同時に読む（名前は人数が少ないので全員分）
+  const [shRes, slRes, pRes, ntRes] = await Promise.all([
     db.from('published_shifts')
       .select('staff_id, date, kind, start_time, end_time')
       .eq('facility_id', facilityId).gte('date', from).lte('date', to)
       .order('date').order('start_time'),
     db.from('facility_slots').select('*').eq('facility_id', facilityId).order('sort'),
     db.from('profiles').select('id, full_name'),
+    db.from('shift_notes').select('staff_id, date, note').gte('date', from).lte('date', to),
   ])
   if (shRes.error) return { ...empty, error: shRes.error.message }
 
   const work = (shRes.data ?? []).filter(s => isWorkKind(s.kind))
   const nameOf = new Map((pRes.data ?? []).map(p => [p.id as string, p.full_name as string]))
+  const noteOf = new Map((ntRes.error ? [] : ntRes.data ?? []).map(n => [`${n.staff_id}|${n.date}`, n.note as string]))
 
   const byDate = new Map<string, TeamShift[]>()
   for (const s of work) {
@@ -74,6 +78,7 @@ export async function loadTeamSchedule(userId: string, month: string, requested:
     list.push({
       staffId: s.staff_id, name: nameOf.get(s.staff_id) ?? '—',
       kind: s.kind, start: s.start_time, end: s.end_time,
+      note: noteOf.get(`${s.staff_id}|${s.date}`),
     })
     byDate.set(s.date, list)
   }
