@@ -16,7 +16,7 @@ export default async function CalendarPage() {
   // 本人のシフトだけを service role で読む
   const db = createAdminClient()
   const today = todayJST()
-  const until = addDays(today, 62)
+  const until = addDays(today, 186)  // まとめてダウンロードと同じ範囲（約半年先まで）
   const [shRes, fRes, slRes, ntRes] = await Promise.all([
     db.from('published_shifts').select('id, facility_id, date, kind, start_time, end_time')
       .eq('staff_id', profile.id).gte('date', today).lte('date', until).order('date').order('start_time'),
@@ -28,7 +28,8 @@ export default async function CalendarPage() {
   const slots = (slRes.data ?? []) as FacilitySlot[]
   const facilityName = new Map((fRes.data ?? []).map(f => [f.id as string, f.name as string]))
   const noteBy = new Map((ntRes.error ? [] : ntRes.data ?? []).map(n => [n.date as string, n.note as string]))
-  const shifts = (shRes.data ?? []).filter(s => isWorkKind(s.kind))
+  // 勤務・休み・有給をすべて出す
+  const shifts = shRes.data ?? []
 
   return (
     <div className="p-4">
@@ -37,7 +38,7 @@ export default async function CalendarPage() {
           <h1 className="text-2xl font-semibold text-hs-text">Googleカレンダー連携</h1>
           <p className="text-sm text-hs-text-sub mt-1">
             自分が入っている<b>公開済みのシフト</b>を、Googleカレンダーの一番上（GMT+9 の欄）に
-            「MAHB 朝勤 8:00-17:00」のような終日の予定として入れます。
+            「MAHB 夕 13-22」「休み」「有給」のような終日の予定として入れます。
           </p>
         </div>
 
@@ -45,7 +46,7 @@ export default async function CalendarPage() {
         <section className="bg-white rounded-card border border-hs-border p-5 space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-hs-text">全日程をまとめて追加する<span className="ml-2 text-[11px] font-normal text-hs-blue">おすすめ</span></h2>
-            <p className="text-xs text-hs-text-sub mt-0.5">今日以降の公開済みシフト（{shifts.length}件）を、自分のカレンダーに一度に入れます。</p>
+            <p className="text-xs text-hs-text-sub mt-0.5">今日以降の公開済みシフト（{shifts.length}件。休み・有給を含む）を、自分のカレンダーに一度に入れます。</p>
           </div>
           <a href="/api/calendar/download"
             className={cn('h-10 px-4 inline-flex items-center gap-2 rounded-btn text-sm font-medium',
@@ -67,7 +68,7 @@ export default async function CalendarPage() {
             <p className="text-xs text-hs-text-sub mt-0.5">「追加」を押すとGoogleカレンダーの登録画面が開きます。「保存」で自分のカレンダーに入ります。</p>
           </div>
           {shifts.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-hs-text-lighter">これから2か月の公開済みシフトはありません。</p>
+            <p className="px-5 pb-5 text-sm text-hs-text-lighter">これから先の公開済みシフトはありません。</p>
           ) : (
             <ul className="divide-y divide-hs-border border-t border-hs-border">
               {shifts.map(s => {
@@ -77,7 +78,7 @@ export default async function CalendarPage() {
                 const addUrl = googleCalendarAddUrl({
                   title,
                   date: s.date,
-                  location: facilityName.get(s.facility_id),
+                  location: isWorkKind(s.kind) ? facilityName.get(s.facility_id) : undefined,
                   details: [note ? `メモ：${note}` : '', 'HOTEL SHIFT の公開済みシフト'].filter(Boolean).join('\n'),
                 })
                 return (
