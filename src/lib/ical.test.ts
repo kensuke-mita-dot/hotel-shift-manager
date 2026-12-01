@@ -21,6 +21,11 @@ describe('カレンダー（.ics）', () => {
     const long = foldLine('DESCRIPTION:' + 'あ'.repeat(60))
     for (const l of long.split('\r\n')) expect(Buffer.byteLength(l)).toBeLessThanOrEqual(75)
   })
+  it('終日の予定（Googleカレンダーの一番上の欄）', () => {
+    const allDay = buildIcal('x', [{ uid: 'c@x', date: '2026-12-31', allDay: true, summary: 'MAHB 朝勤 8:00-17:00' }])
+    expect(allDay).toContain('DTSTART;VALUE=DATE:20261231')
+    expect(allDay).toContain('DTEND;VALUE=DATE:20270101')
+  })
   it('特殊文字をエスケープ', () => {
     expect(icalEscape('a,b;c\nd')).toBe('a\\,b\;c\\nd')
   })
