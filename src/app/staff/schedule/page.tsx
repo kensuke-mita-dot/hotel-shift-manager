@@ -261,6 +261,9 @@ async function TeamView({ userId, month, today, facility, q }: {
                               {showTime(kind, list) && (
                                 <span className="ml-1 text-xs text-hs-text-sub tabular-nums">{hhmm(s.start)}-{hhmm(s.end)}</span>
                               )}
+                              {s.note && (
+                                <span className="ml-1 px-1 rounded bg-amber-100 text-[11px] text-amber-800 whitespace-normal">{s.note}</span>
+                              )}
                             </span>
                           ))}
                           {!showTime(kind, list) && list[0] && (

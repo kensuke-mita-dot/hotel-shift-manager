@@ -88,7 +88,7 @@ design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照
 
 ## DB（Supabase）
 
-`supabase/migrations/` を番号順に Supabase の SQL Editor で実行する。本番には 013 まで適用済み。
+`supabase/migrations/` を番号順に Supabase の SQL Editor で実行する。本番には 014 まで適用済み。
 
 | ファイル | 内容 |
 |---|---|
@@ -103,7 +103,8 @@ design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照
 | 010_float_covers_slot | 浮きを人数に数える枠（`covers_slot`）、重複していた有給の整理 |
 | 011_fix_publish_shifts | 公開（publish_shifts）が「staff_id is ambiguous」で失敗する不具合の修正 |
 | 012_mahnm_morning_time | MAHNM の朝勤を 09:00-17:00 に（入力済み・公開済みのシフトも） |
-| 013_calendar_order_notes | 施設内の並び順、人×日のメモ（shift_notes）。profiles.calendar_token は購読URLをやめたため未使用 |
+| 013_calendar_order_notes | 施設内の並び順、人×日のメモ（shift_notes） |
+| 014_drop_calendar_token | 使わなくなった profiles.calendar_token を削除 |
 
 DBを変える変更を入れるときは、新しい番号のファイルを追加し、本番で実行してからアプリをデプロイする。
 

@@ -587,7 +587,7 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
             <div className="flex items-center gap-2 mt-2">
               <input value={noteDraft} onChange={e => setNoteDraft(e.target.value)} maxLength={200}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); saveNote() } }}
-                placeholder="メモ（例：研修のため10時入り）。本人の確定シフトにも出ます"
+                placeholder="メモ（例：研修のため10時入り）。本人と同じ施設のスタッフにも見えます"
                 aria-label="この日のメモ"
                 className="flex-1 min-w-0 h-9 px-3 rounded-btn border border-hs-input-border text-base md:text-sm" />
               <button onClick={saveNote} disabled={(notes.get(selNoteKey) ?? '') === noteDraft.trim()}
@@ -595,7 +595,7 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
                 {noteDraft.trim() || !notes.get(selNoteKey) ? 'メモを保存' : 'メモを消す'}
               </button>
             </div>
-            <p className="text-[11px] text-hs-text-lighter mt-2">シフトのボタンは押すとすぐ保存して次の日へ進みます（下書き。スタッフに見えるのは「公開」後）。メモは保存した時点で本人に見えます。</p>
+            <p className="text-[11px] text-hs-text-lighter mt-2">シフトのボタンは押すとすぐ保存して次の日へ進みます（下書き。スタッフに見えるのは「公開」後）。メモは保存した時点で、本人の確定シフトと「施設のシフト」に出ます。</p>
           </div>
         </div>
       )}
