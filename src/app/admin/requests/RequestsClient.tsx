@@ -6,18 +6,12 @@ import { ChevronLeft, ChevronRight, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { setDayRequestsAsAdmin, type RequestBoard, type BoardRequest } from '@/app/actions/board'
 import { normalizeRequests, requestText, validateDayRequests, MAX_TIME_RANGES } from '@/lib/requests'
-import { monthRange, weekday, WEEK_JA, cn, mainFacility, parseFacilityParam } from '@/lib/utils'
+import { monthRange, weekday, WEEK_JA, cn, mainFacility, parseFacilityParam, shiftMonth } from '@/lib/utils'
 import { hhmm } from '@/lib/shift-kinds'
 import { REQUEST_LABEL } from '@/types'
 import type { RequestType } from '@/types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`
-}
 
 const TYPE_STYLE: Record<RequestType, string> = {
   morning: 'bg-[#fdf3e1] text-[#a86b10]',

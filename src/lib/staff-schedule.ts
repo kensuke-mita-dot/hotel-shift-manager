@@ -54,21 +54,19 @@ export async function loadTeamSchedule(userId: string, month: string, requested:
 
   const { from, to } = monthRange(month)
   const db = createAdminClient()
-  const [shRes, slRes] = await Promise.all([
+  // シフト・枠・名前を同時に読む（名前は人数が少ないので全員分）
+  const [shRes, slRes, pRes] = await Promise.all([
     db.from('published_shifts')
       .select('staff_id, date, kind, start_time, end_time')
       .eq('facility_id', facilityId).gte('date', from).lte('date', to)
       .order('date').order('start_time'),
     db.from('facility_slots').select('*').eq('facility_id', facilityId).order('sort'),
+    db.from('profiles').select('id, full_name'),
   ])
   if (shRes.error) return { ...empty, error: shRes.error.message }
 
   const work = (shRes.data ?? []).filter(s => isWorkKind(s.kind))
-  const ids = Array.from(new Set(work.map(s => s.staff_id as string)))
-  const { data: profiles } = ids.length
-    ? await db.from('profiles').select('id, full_name').in('id', ids)
-    : { data: [] as { id: string; full_name: string }[] }
-  const nameOf = new Map((profiles ?? []).map(p => [p.id, p.full_name]))
+  const nameOf = new Map((pRes.data ?? []).map(p => [p.id as string, p.full_name as string]))
 
   const byDate = new Map<string, TeamShift[]>()
   for (const s of work) {

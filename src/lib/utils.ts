@@ -122,3 +122,10 @@ export function toggleFacilityParam(param: string | null | undefined, id: string
 export function inFacilitySelection(selected: string[], id: string): boolean {
   return selected.length === 0 || selected.includes(id)
 }
+
+/** 'YYYY-MM' を delta か月ずらす（例：shiftMonth('2026-12', 1) → '2027-01'） */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`
+}
