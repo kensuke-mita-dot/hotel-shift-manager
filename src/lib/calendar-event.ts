@@ -1,23 +1,32 @@
 // src/lib/calendar-event.ts
 // シフトをカレンダーの予定にするときの共通処理。
-// 予定は「終日」（Googleカレンダーの一番上、GMT+9 の欄）に「MAHB 朝勤 8:00-17:00」のように出す。
+// 予定は「終日」（Googleカレンダーの一番上、GMT+9 の欄）に「MAHB 夕 13-22」「休み」「有給」のように出す。
 import type { FacilitySlot } from '@/types'
 
-/** 勤務の呼び名（朝勤・夕勤・朝夕（通し）・浮き・基本…） */
-export function shiftKindName(kind: string, slots: FacilitySlot[], facilityId: string): string {
-  if (kind === 'both') return '朝夕（通し）'
+/** 勤務の短い呼び名（朝・夕・夜・朝夕・浮き・基本） */
+export function shiftKindShort(kind: string, slots: FacilitySlot[], facilityId: string): string {
+  if (kind === 'both') return '朝夕'
   if (kind === 'custom') return '浮き'
   if (kind === 'base') return '基本'
   const s = slots.find(x => x.facility_id === facilityId && x.key === kind)
-  return s ? `${s.label}勤` : kind
+  return s?.label ?? kind
 }
 
-/** 時刻を「8:00」の形に */
-const hm = (t: string) => `${Number(t.slice(0, 2))}:${t.slice(3, 5)}`
+/** 時刻を短く（「13:00」→「13」、「17:30」→「17:30」） */
+const hm = (t: string) => {
+  const h = String(Number(t.slice(0, 2)))
+  const m = t.slice(3, 5)
+  return m === '00' ? h : `${h}:${m}`
+}
 
-/** 予定のタイトル（例：「MAHB 朝勤 8:00-17:00」） */
+/**
+ * 予定のタイトル。
+ * 勤務は「MAHB 夕 13-22」、休みは「休み」、有給は「有給」（休み・有給は施設に関係ないので施設名なし）
+ */
 export function shiftEventTitle(s: { facility_id: string; kind: string; start_time: string; end_time: string }, slots: FacilitySlot[]): string {
-  return `${s.facility_id} ${shiftKindName(s.kind, slots, s.facility_id)} ${hm(s.start_time)}-${hm(s.end_time)}`
+  if (s.kind === 'off') return '休み'
+  if (s.kind === 'paid_leave') return '有給'
+  return `${s.facility_id} ${shiftKindShort(s.kind, slots, s.facility_id)} ${hm(s.start_time)}-${hm(s.end_time)}`
 }
 
 const ymd = (date: string) => date.replace(/-/g, '')

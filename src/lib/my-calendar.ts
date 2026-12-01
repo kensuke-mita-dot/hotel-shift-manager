@@ -1,8 +1,7 @@
 // src/lib/my-calendar.ts
-// 本人の公開済みシフトを、終日の予定（Googleカレンダーの一番上の欄）の一覧にする。
+// 本人の公開済みシフト（勤務・休み・有給）を、終日の予定（Googleカレンダーの一番上の欄）の一覧にする。
 // まとめてダウンロード（/api/calendar/download）で使う。
 import { createAdminClient } from '@/lib/supabase-admin'
-import { isWorkKind } from '@/lib/shift-kinds'
 import { shiftEventTitle } from '@/lib/calendar-event'
 import type { IcalEvent } from '@/lib/ical'
 import type { FacilitySlot } from '@/types'
@@ -23,14 +22,14 @@ export async function myShiftEvents(staffId: string, from: string, to: string): 
   const noteBy = new Map((ntRes.error ? [] : ntRes.data ?? []).map(n => [n.date as string, n.note as string]))
 
   return (shRes.data ?? [])
-    .filter(s => isWorkKind(s.kind))
     .map(s => ({
       // 同じシフトは同じ UID（取り込み直しても同じ予定として扱われる）
       uid: `${s.id}@dot-hotel-shift`,
       date: s.date,
       allDay: true,
       summary: shiftEventTitle(s, slots),
-      location: facilityName.get(s.facility_id),
+      // 休み・有給は場所なし
+      location: s.kind === 'off' || s.kind === 'paid_leave' ? undefined : facilityName.get(s.facility_id),
       description: [noteBy.get(s.date) ? `メモ：${noteBy.get(s.date)}` : '', 'HOTEL SHIFT の公開済みシフト'].filter(Boolean).join('\n'),
     }))
 }
