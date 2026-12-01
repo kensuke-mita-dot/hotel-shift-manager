@@ -232,15 +232,13 @@ export async function updateStaffSettings(
   const guard = await requireAdmin()
   if ('error' in guard) return { error: guard.error }
 
-  // 氏名の変更（指定されたときだけ）
+  // ─ 先に入力をすべて確認する（途中まで保存して止まらないように）
+  let name: string | null = null
   if (settings.fullName !== undefined) {
-    const name = settings.fullName.trim()
+    name = settings.fullName.trim()
     if (!name) return { error: '氏名を入力してください' }
     if (name.length > 50) return { error: '氏名が長すぎます' }
-    const { error: nameErr } = await createAdminClient().from('profiles').update({ full_name: name }).eq('id', staffId)
-    if (nameErr) return { error: nameErr.message }
   }
-
   const { facilityIds, primaryFacilityId, pay } = settings
   if (facilityIds.length > 0 && (!primaryFacilityId || !facilityIds.includes(primaryFacilityId))) {
     return { error: '主な所属を選択してください' }
@@ -254,35 +252,52 @@ export async function updateStaffSettings(
 
   const admin = createAdminClient()
 
-  // 所属：外したものを削除 → 主所属を一旦外す → 付け直す（主所属の一意制約に引っかからない順）
-  const { data: current } = await admin.from('staff_facilities').select('facility_id').eq('staff_id', staffId)
-  const removed = (current ?? []).map(r => r.facility_id).filter(fid => !facilityIds.includes(fid))
-  if (removed.length > 0) {
-    const { error } = await admin.from('staff_facilities').delete().eq('staff_id', staffId).in('facility_id', removed)
-    if (error) return { error: error.message }
-  }
-  if (facilityIds.length > 0) {
-    await admin.from('staff_facilities').update({ is_primary: false }).eq('staff_id', staffId)
-    const { error } = await admin.from('staff_facilities').upsert(
-      facilityIds.map(fid => ({ staff_id: staffId, facility_id: fid, is_primary: fid === primaryFacilityId })),
-      { onConflict: 'staff_id,facility_id' },
-    )
-    if (error) return { error: error.message }
+  // 氏名
+  const saveName = async (): Promise<string | null> => {
+    if (name === null) return null
+    const { error } = await admin.from('profiles').update({ full_name: name }).eq('id', staffId)
+    return error?.message ?? null
   }
 
-  const { error: payErr } = await admin.from('staff_pay').upsert({
-    staff_id: staffId,
-    hourly_wage: wage,
-    transport_type: pay.transportType,
-    transport_amount: transport,
-    updated_at: new Date().toISOString(),
-  })
-  if (payErr) {
-    if (/null value/i.test(payErr.message)) {
-      return { error: '時給を空欄（初期値）にするには、Supabase で 009_wage_nullable.sql の実行が必要です' }
+  // 所属：外したものを削除 → 主所属を一旦外す → 付け直す（主所属の一意制約に引っかからない順）
+  // 付け直しは指定した列だけ更新するので、並び順（sort_order）はそのまま残る
+  const saveFacilities = async (): Promise<string | null> => {
+    const { data: current } = await admin.from('staff_facilities').select('facility_id').eq('staff_id', staffId)
+    const removed = (current ?? []).map(r => r.facility_id).filter(fid => !facilityIds.includes(fid))
+    if (removed.length > 0) {
+      const { error } = await admin.from('staff_facilities').delete().eq('staff_id', staffId).in('facility_id', removed)
+      if (error) return error.message
     }
-    return { error: payErr.message }
+    if (facilityIds.length > 0) {
+      await admin.from('staff_facilities').update({ is_primary: false }).eq('staff_id', staffId)
+      const { error } = await admin.from('staff_facilities').upsert(
+        facilityIds.map(fid => ({ staff_id: staffId, facility_id: fid, is_primary: fid === primaryFacilityId })),
+        { onConflict: 'staff_id,facility_id' },
+      )
+      if (error) return error.message
+    }
+    return null
   }
+
+  // 時給・交通費
+  const savePay = async (): Promise<string | null> => {
+    const { error } = await admin.from('staff_pay').upsert({
+      staff_id: staffId,
+      hourly_wage: wage,
+      transport_type: pay.transportType,
+      transport_amount: transport,
+      updated_at: new Date().toISOString(),
+    })
+    if (!error) return null
+    if (/null value/i.test(error.message)) {
+      return '時給を空欄（初期値）にするには、Supabase で 009_wage_nullable.sql の実行が必要です'
+    }
+    return error.message
+  }
+
+  // 3つは別々のテーブルなので同時に保存する
+  const errors = (await Promise.all([saveName(), saveFacilities(), savePay()])).filter(Boolean)
+  if (errors.length > 0) return { error: errors[0]! }
 
   revalidatePath('/admin/staff')
   revalidatePath('/admin/cost')

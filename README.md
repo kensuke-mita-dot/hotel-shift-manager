@@ -49,7 +49,10 @@ src/
       requests.ts        スタッフ本人の希望の読み込み・提出
       auth.ts            ログイン・ログアウト・PIN/パスワード変更
     admin/<画面>/        page.tsx（データ取得）＋ *Client.tsx（操作画面）
-    staff/<画面>/        スタッフ用画面
+                         スタッフ画面は SettingsEditor（編集欄）・IssuedCard（発行したID/PIN）を別ファイルに
+    staff/<画面>/        スタッフ用画面（確定シフトは「自分／施設」の切り替え）
+    account/calendar/    管理者のGoogleカレンダー連携
+    api/google/          Googleカレンダーへの反映（start → Googleの許可画面 → callback）
     admin/loading.tsx    ページ切り替え中の表示（staff/loading.tsx も同様）
   components/            画面部品（ヘッダー・タブ・希望カレンダーなど）
   lib/
@@ -61,7 +64,14 @@ src/
     rules.ts             勤務間隔・重複・欠員のチェック
     requests.ts          希望の正規化・表示・入力ルール（時間指定は1日2つまで等）
     pay.ts               地域別の初期時給・有給の所定時間
-    utils.ts             日付（日本時間）・施設の並び順・スタッフの並び替え
+    utils.ts             日付（日本時間）・月の移動・施設の並び順・スタッフの並び替え・施設の複数選択
+    time.ts              時刻の短い表示（「13:00」→「13」）
+    staff-login.ts       ログインID ⇔ ログイン用メールの変換
+    staff-schedule.ts    スタッフの「施設のシフト」（所属施設＋MAHB だけを読む）
+    calendar-event.ts    シフト → カレンダーの予定（「MAHB 夕 13-22」「休み」）
+    my-calendar.ts       本人の公開済みシフトを予定の一覧に
+    google-calendar.ts   Googleの許可・予定の作成/更新/削除（トークンは保存しない）
+    request-origin.ts    リクエストのURL（Googleの戻り先を作るのに使う）
   types/index.ts         DBの行の型と共通の型
 supabase/migrations/     DBの変更履歴（下記）
 design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照用。アプリからは使っていない）

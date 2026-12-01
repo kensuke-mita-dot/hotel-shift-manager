@@ -8,18 +8,12 @@ import { publishMonth, setCellShift, setShiftNote, type MonthBoard, type BoardSh
 import { KIND_SHORT, KIND_COLOR, KIND_CUSTOM, KIND_OFF, KIND_PAID, hhmm, boardRows, bothTimes, isWorkKind, kindLabel, slotName, LEAVE_KINDS } from '@/lib/shift-kinds'
 import { requestText, adoptionStats } from '@/lib/requests'
 import { coversSlot, runAllChecks } from '@/lib/rules'
-import { monthRange, weekday, WEEK_JA, cn, mainFacility, addDays, parseFacilityParam, inFacilitySelection } from '@/lib/utils'
+import { monthRange, weekday, WEEK_JA, cn, mainFacility, addDays, parseFacilityParam, inFacilitySelection, shiftMonth } from '@/lib/utils'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
 interface RowStats { count: number; total: number; off: number; paid: number; ad: { requested: number; adopted: number } }
 const EMPTY_STATS: RowStats = { count: 0, total: 0, off: 0, paid: 0, ad: { requested: 0, adopted: 0 } }
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`
-}
 
 function fmtAt(iso: string) {
   const d = new Date(iso)

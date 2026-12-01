@@ -3,29 +3,11 @@ import { redirect } from 'next/navigation'
 import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase-server'
 import { getSessionUser } from '@/lib/session'
-import { todayJST, monthRange, weekday, WEEK_JA, cn } from '@/lib/utils'
-import { KIND_COLOR, hhmm, isWorkKind, kindLabel, KIND_BOTH, KIND_CUSTOM } from '@/lib/shift-kinds'
+import { todayJST, monthRange, weekday, WEEK_JA, cn, shiftMonth } from '@/lib/utils'
+import { KIND_COLOR, hhmm, isWorkKind, kindFullLabel, KIND_BOTH, KIND_CUSTOM } from '@/lib/shift-kinds'
 import { requestOutcome, requestText, type RequestOutcome } from '@/lib/requests'
 import { loadTeamSchedule, type TeamShift } from '@/lib/staff-schedule'
 import type { FacilitySlot, RequestType } from '@/types'
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`
-}
-
-/** シフトの呼び名（朝勤・夕勤・朝夕（通し）・浮き・基本・休み・有給） */
-function shiftName(kind: string, slots: FacilitySlot[], fid?: string): string {
-  if (!isWorkKind(kind)) return kindLabel(kind, [])
-  if (kind === KIND_BOTH) return '朝夕（通し）'
-  if (kind === KIND_CUSTOM) return '浮き'
-  const s = slots.find(x => x.key === kind && (!fid || x.facility_id === fid))
-  if (kind === 'base') return '基本'
-  return s ? `${s.label}勤` : kind
-}
 
 const OUTCOME: Record<RequestOutcome, { label: string; cls: string }> = {
   match:   { label: '希望どおり', cls: 'bg-green-50 text-green-700 border-green-200' },
@@ -179,7 +161,7 @@ async function MyView({ userId, month, today, nextMonthHref }: {
                     <div className="w-1 self-stretch rounded-full" style={{ background: KIND_COLOR[s.kind] ?? '#999' }} />
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-hs-text">
-                        {shiftName(s.kind, slots, s.facility_id)}
+                        {kindFullLabel(s.kind, slots.filter(x => x.facility_id === s.facility_id))}
                         {isWorkKind(s.kind) && <span className="ml-2 text-xs font-normal text-hs-text-sub tabular-nums">{hhmm(s.start_time)}〜{hhmm(s.end_time)}</span>}
                       </div>
                       <div className="text-xs text-hs-text-sub truncate">{facilityName.get(s.facility_id) ?? s.facility_id}</div>
@@ -269,7 +251,7 @@ async function TeamView({ userId, month, today, facility, q }: {
                       <div key={kind} className="flex items-start gap-2 text-sm">
                         <span className="flex-shrink-0 mt-px w-11 text-center rounded text-[11px] font-medium text-white leading-[18px]"
                           style={{ background: KIND_COLOR[kind] ?? '#888' }}>
-                          {kind === KIND_BOTH ? '通し' : shiftName(kind, t.slots)}
+                          {kind === KIND_BOTH ? '通し' : kindFullLabel(kind, t.slots)}
                         </span>
                         <span className="min-w-0 text-hs-text leading-5">
                           {list.map((s, i) => (

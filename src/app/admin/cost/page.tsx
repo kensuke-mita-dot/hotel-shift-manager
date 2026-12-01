@@ -2,21 +2,14 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react'
 import { fetchCost } from '@/app/actions/cost'
 import { FACILITY_DEFAULT_WAGE, PAID_LEAVE_HOURS } from '@/lib/pay'
-import { yen, cn, nextMonthJST } from '@/lib/utils'
+import { yen, cn, nextMonthJST, shiftMonth } from '@/lib/utils'
 import { CopyButton } from '@/components/admin/CopyButton'
 
-const pad = (n: number) => String(n).padStart(2, '0')
 const hours = (min: number) => `${(Math.round(min / 6) / 10).toLocaleString('ja-JP')}h`
 /** コピー用の時間（「728.5」のような数字だけ） */
 const hoursNum = (min: number) => String(Math.round(min / 6) / 10)
 /** タブ区切りの表（スプレッドシートにそのまま貼れる） */
 const tsv = (rows: (string | number)[][]) => rows.map(r => r.join('\t')).join('\n')
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`
-}
 
 export default async function CostPage({
   searchParams,

@@ -108,6 +108,18 @@ export function workMinutes(start: string, end: string): { paid: number; lateNig
   return { paid, lateNight: Math.min(late, paid), span }
 }
 
+/**
+ * 勤務の正式な呼び名（スタッフの確定シフトなど）：
+ * 朝勤・夕勤・夜勤・朝夕（通し）・浮き・基本・休み・有給
+ */
+export function kindFullLabel(kind: string, slots: FacilitySlot[]): string {
+  if (kind === KIND_BOTH) return '朝夕（通し）'
+  if (kind === KIND_CUSTOM || kind === KIND_OFF || kind === KIND_PAID) return kindLabel(kind, slots)
+  if (kind === 'base') return '基本'
+  const s = slots.find(x => x.key === kind)
+  return s ? `${s.label}勤` : kind
+}
+
 /** 枠の呼び名（浮きを「夕勤として数える」などの表示用） */
 export function slotName(key: string): string {
   return ({ morning: '朝勤', evening: '夕勤', night: '夜勤', base: '基本' } as Record<string, string>)[key] ?? key
