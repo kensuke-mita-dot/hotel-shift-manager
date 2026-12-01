@@ -104,7 +104,7 @@ async function MyView({ userId, month, today, nextMonthHref }: {
 }) {
   const supabase = createClient()
   const { from, to } = monthRange(month)
-  const [shRes, rqRes, fRes, slRes] = await Promise.all([
+  const [shRes, rqRes, fRes, slRes, ntRes] = await Promise.all([
     supabase.from('published_shifts')
       .select('id, facility_id, date, kind, start_time, end_time')
       .eq('staff_id', userId).gte('date', from).lte('date', to)
@@ -113,6 +113,7 @@ async function MyView({ userId, month, today, nextMonthHref }: {
       .eq('staff_id', userId).gte('date', from).lte('date', to),
     supabase.from('facilities').select('id, name'),
     supabase.from('facility_slots').select('*'),
+    supabase.from('shift_notes').select('date, note').eq('staff_id', userId).gte('date', from).lte('date', to),
   ])
   if (shRes.error) {
     return <div className="bg-hs-danger-bg border border-hs-danger-border rounded-card p-4 text-sm text-hs-danger">
@@ -124,6 +125,8 @@ async function MyView({ userId, month, today, nextMonthHref }: {
   const requests = (rqRes.data ?? []) as { date: string; type: RequestType; start_time: string | null; end_time: string | null }[]
   const slots = (slRes.data ?? []) as FacilitySlot[]
   const facilityName = new Map((fRes.data ?? []).map(f => [f.id, f.name]))
+  // 管理者からのメモ（SQL 013 未適用なら読めないので空）
+  const noteBy = new Map((ntRes.error ? [] : ntRes.data ?? []).map(n => [n.date as string, n.note as string]))
   const [, mm] = month.split('-').map(Number)
 
   if (shifts.length === 0) {
@@ -142,8 +145,8 @@ async function MyView({ userId, month, today, nextMonthHref }: {
   for (const s of shifts) shiftsBy.set(s.date, [...(shiftsBy.get(s.date) ?? []), s])
   const reqBy = new Map<string, typeof requests>()
   for (const r of requests) reqBy.set(r.date, [...(reqBy.get(r.date) ?? []), r])
-  const dates = Array.from(new Set([...Array.from(shiftsBy.keys()), ...Array.from(reqBy.keys())])).sort()
-    .filter(d => shiftsBy.has(d) || requestOutcome(reqBy.get(d) ?? [], []) !== null)
+  const dates = Array.from(new Set([...Array.from(shiftsBy.keys()), ...Array.from(reqBy.keys()), ...Array.from(noteBy.keys())])).sort()
+    .filter(d => shiftsBy.has(d) || noteBy.has(d) || requestOutcome(reqBy.get(d) ?? [], []) !== null)
 
   return (
     <>
@@ -183,6 +186,12 @@ async function MyView({ userId, month, today, nextMonthHref }: {
                     </div>
                   </div>
                 ))}
+                {noteBy.has(d) && (
+                  <div className="flex items-start gap-1.5 pl-4 text-xs text-amber-800">
+                    <span className="flex-shrink-0 px-1 rounded bg-amber-100 text-[10px] font-medium leading-4">メモ</span>
+                    <span className="min-w-0 break-words">{noteBy.get(d)}</span>
+                  </div>
+                )}
               </div>
               {/* 右：希望と結果 */}
               <div className="w-24 flex-shrink-0 flex flex-col items-end justify-center gap-1 text-right">

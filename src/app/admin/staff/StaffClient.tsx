@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState, useTransition } from 'react'
-import { ShieldCheck, User, KeyRound, Pencil, Copy, X } from 'lucide-react'
+import { ShieldCheck, User, KeyRound, Pencil, Copy, X, ChevronUp, ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   createStaff,
@@ -13,6 +13,7 @@ import {
   setIsStaff,
   updateRole,
   fetchStaffList,
+  setStaffOrder,
   type StaffListItem,
   type StaffPayInfo,
 } from '@/app/actions/staff'
@@ -86,6 +87,33 @@ export function StaffClient({ initialStaff, currentUserId, facilities }: Props) 
   const filtered = filterFacility === 'all'
     ? displayStaff
     : displayStaff.filter(s => s.facilities.some(f => f.facilityId === filterFacility))
+
+  // ─── 施設の中での並び替え（施設を1つ選んでいるときだけ）─────────
+  // 並び順は「主な所属」の施設ごと。月間・日次・希望の表もこの順になる
+  const mainOf = (m: StaffListItem) => m.facilities.find(f => f.isPrimary)?.facilityId ?? m.facilities[0]?.facilityId ?? null
+  const canReorder = filterFacility !== 'all'
+  const visibleGroup = canReorder ? filtered.filter(m => mainOf(m) === filterFacility) : []
+  const moveStaff = (member: StaffListItem, dir: -1 | 1) => {
+    const i = visibleGroup.findIndex(m => m.id === member.id)
+    const neighbor = visibleGroup[i + dir]
+    if (i < 0 || !neighbor) return
+    // 表示していない人（管理者など）も含めた全員の順番を保存する
+    const ids = staff.filter(m => mainOf(m) === filterFacility).map(m => m.id)
+    const a = ids.indexOf(member.id), b = ids.indexOf(neighbor.id)
+    ;[ids[a], ids[b]] = [ids[b], ids[a]]
+    // 先に画面の並びを入れ替える
+    setStaff(prev => {
+      const next = [...prev]
+      const x = next.findIndex(m => m.id === member.id), y = next.findIndex(m => m.id === neighbor.id)
+      ;[next[x], next[y]] = [next[y], next[x]]
+      return next
+    })
+    startTransition(async () => {
+      const r = await setStaffOrder(filterFacility, ids)
+      if (r.error) toast.error(r.error)
+      await refresh()
+    })
+  }
 
   // 未提出カウントは role=staff または is_staff=true の人だけ
   const unsubmittedCount = staff
@@ -389,6 +417,9 @@ export function StaffClient({ initialStaff, currentUserId, facilities }: Props) 
               {f.id}
             </button>
           ))}
+          <span className="text-xs text-gray-400">
+            {canReorder ? `↑↓で${filterFacility}の中の並び順を変えられます（月間・日次・希望の表もこの順）` : '施設を選ぶと並び順を変えられます'}
+          </span>
           <div className="ml-auto">
             <button
               onClick={() => setShowAdmins(v => !v)}
@@ -426,6 +457,20 @@ export function StaffClient({ initialStaff, currentUserId, facilities }: Props) 
                   {/* 名前 */}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
+                      {canReorder && (
+                        mainOf(member) === filterFacility ? (
+                          <div className="flex flex-col -my-1">
+                            <button onClick={() => moveStaff(member, -1)} disabled={isPending || visibleGroup[0]?.id === member.id}
+                              className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 disabled:opacity-25" title="上へ" aria-label={`${member.fullName}を上へ`}>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button onClick={() => moveStaff(member, 1)} disabled={isPending || visibleGroup[visibleGroup.length - 1]?.id === member.id}
+                              className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 disabled:opacity-25" title="下へ" aria-label={`${member.fullName}を下へ`}>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : <div className="w-5" title="主な所属が別の施設の人は、その施設で並び替えます" />
+                      )}
                       <div
                         className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-medium flex-shrink-0"
                         style={{ background: avatarColor(member.id), color: '#444' }}

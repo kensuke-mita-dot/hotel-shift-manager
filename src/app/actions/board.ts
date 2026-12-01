@@ -17,6 +17,8 @@ export interface BoardStaff {
   isAdmin: boolean
   facilityIds: string[]
   primaryFacilityId: string | null
+  /** 主な所属の施設の中での並び順（スタッフ画面で設定。未設定は null） */
+  sortOrder: number | null
 }
 
 export interface BoardShift {
@@ -56,15 +58,16 @@ async function loadBase(): Promise<BoardBase> {
     db.from('facilities').select('id, name, sort').order('sort'),
     db.from('facility_slots').select('*').order('sort'),
     db.from('profiles').select('id, full_name, login_id, role, is_staff, is_active').eq('is_active', true).order('full_name'),
-    db.from('staff_facilities').select('staff_id, facility_id, is_primary'),
+    db.from('staff_facilities').select('staff_id, facility_id, is_primary, sort_order'),
   ])
   const err = fRes.error ?? sRes.error ?? pRes.error ?? sfRes.error
   if (err) return { facilities: [], slots: [], staff: [], error: err.message }
 
-  const sfMap = new Map<string, { ids: string[]; primary: string | null }>()
+  const sfMap = new Map<string, { ids: string[]; primary: string | null; order: Map<string, number | null> }>()
   for (const r of sfRes.data ?? []) {
-    const cur = sfMap.get(r.staff_id) ?? { ids: [], primary: null }
+    const cur = sfMap.get(r.staff_id) ?? { ids: [], primary: null, order: new Map<string, number | null>() }
     cur.ids.push(r.facility_id)
+    cur.order.set(r.facility_id, r.sort_order ?? null)
     if (r.is_primary) cur.primary = r.facility_id
     sfMap.set(r.staff_id, cur)
   }
@@ -78,8 +81,13 @@ async function loadBase(): Promise<BoardBase> {
       isAdmin: p.role === 'admin',
       facilityIds: sfMap.get(p.id)?.ids ?? [],
       primaryFacilityId: sfMap.get(p.id)?.primary ?? null,
+      sortOrder: (() => {
+        const sf = sfMap.get(p.id)
+        const main = sf?.primary ?? sf?.ids[0]
+        return main ? sf?.order.get(main) ?? null : null
+      })(),
     }))
-    // 主な所属の施設順（BHJ → MAHT → BHKK → MAHNM → MAHB → 未設定）、同じ施設内は管理者→ログインID順
+    // 主な所属の施設順（BHJ → MAHT → BHKK → MAHNM → MAHB → 未設定）、同じ施設内は決めた順番 → 管理者 → ログインID順
     .sort((a, b) => facilityRank(mainFacility(a)) - facilityRank(mainFacility(b)) || compareStaffInFacility(a, b))
 
   return { facilities: (fRes.data ?? []) as Facility[], slots: (sRes.data ?? []) as FacilitySlot[], staff }
@@ -280,17 +288,21 @@ export interface MonthBoard extends BoardBase {
   /** その月の希望（空いているマスに薄く表示） */
   requests: BoardRequest[]
   publish: PublishInfo[]
+  /** 人×日のメモ（本人と管理者に見える） */
+  notes: ShiftNote[]
 }
+
+export interface ShiftNote { staff_id: string; date: string; note: string }
 
 const sig = (s: { staff_id: string; date: string; kind: string; start_time: string; end_time: string; facility_id: string }) =>
   `${s.facility_id}|${s.staff_id}|${s.date}|${s.kind}|${s.start_time}|${s.end_time}`
 
 export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
-  const empty: MonthBoard = { month, facilities: [], slots: [], staff: [], shifts: [], checkShifts: [], requests: [], publish: [] }
+  const empty: MonthBoard = { month, facilities: [], slots: [], staff: [], shifts: [], checkShifts: [], requests: [], publish: [], notes: [] }
   // 権限チェックと読み込みを同時に始める（権限がなければ結果は返さない）
   const { from, to } = monthRange(month)
   const db = createAdminClient()
-  const [guard, base, shRes, pbRes, rqRes] = await Promise.all([
+  const [guard, base, shRes, pbRes, rqRes, ntRes] = await Promise.all([
     requireAdmin(),
     loadBase(),
     db.from('shifts')
@@ -300,6 +312,7 @@ export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
       .select('facility_id, staff_id, date, kind, start_time, end_time, published_at')
       .gte('date', from).lte('date', to),
     db.from('shift_requests').select('staff_id, date, type, start_time, end_time').gte('date', from).lte('date', to),
+    db.from('shift_notes').select('staff_id, date, note').gte('date', from).lte('date', to),
   ])
   if ('error' in guard) return { ...empty, error: guard.error }
   if (base.error) return { ...empty, error: base.error }
@@ -321,7 +334,9 @@ export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
     return { facilityId: f.id, publishedAt: last, pendingChanges: diff }
   })
 
-  return { ...base, month, shifts, checkShifts, requests: (rqRes.data ?? []) as BoardRequest[], publish }
+  // メモは SQL 013 未適用でも表が出るように、読めなければ空にする
+  return { ...base, month, shifts, checkShifts, requests: (rqRes.data ?? []) as BoardRequest[], publish,
+    notes: ntRes.error ? [] : (ntRes.data ?? []) as ShiftNote[] }
 }
 
 // ─── 公開 ─────────────────────────────────────────────────────
@@ -408,5 +423,29 @@ export async function setDayRequestsAsAdmin(input: {
     }
   }
   revalidatePath('/admin', 'layout')
+  return {}
+}
+
+// ─── 人×日のメモ ──────────────────────────────────────────────
+/** メモを保存（空文字なら消す）。本人の確定シフトとカレンダーにも出る */
+export async function setShiftNote(staffId: string, date: string, note: string): Promise<{ error?: string }> {
+  const guard = await requireAdmin()
+  if ('error' in guard) return { error: guard.error }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: '日付が不正です' }
+  const text = note.trim()
+  if (text.length > 200) return { error: 'メモは200文字までです' }
+
+  const db = createAdminClient()
+  const { error } = text
+    ? await db.from('shift_notes').upsert(
+        { staff_id: staffId, date, note: text, updated_by: guard.userId, updated_at: new Date().toISOString() },
+        { onConflict: 'staff_id,date' })
+    : await db.from('shift_notes').delete().eq('staff_id', staffId).eq('date', date)
+  if (error) {
+    const hint = /shift_notes/.test(error.message) ? '（Supabase に 013 の SQL が未適用の可能性があります）' : ''
+    return { error: error.message + hint }
+  }
+  revalidatePath('/admin', 'layout')
+  revalidatePath('/staff/schedule')
   return {}
 }

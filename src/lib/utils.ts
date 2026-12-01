@@ -69,11 +69,21 @@ export function compareByLoginId(
   return a.fullName.localeCompare(b.fullName, 'ja')
 }
 
-/** 同じ施設内の並び：管理者を先頭に、その後ろにスタッフをログインID順 */
+/**
+ * 同じ施設内の並び：「スタッフ」画面で決めた順番（sortOrder）があればそれを優先。
+ * 順番のない人はその後ろに、管理者 → ログインID順。
+ */
 export function compareStaffInFacility(
-  a: { isAdmin: boolean; loginId: string | null; fullName: string },
-  b: { isAdmin: boolean; loginId: string | null; fullName: string },
+  a: { isAdmin: boolean; loginId: string | null; fullName: string; sortOrder?: number | null },
+  b: { isAdmin: boolean; loginId: string | null; fullName: string; sortOrder?: number | null },
 ): number {
+  const ao = a.sortOrder ?? null
+  const bo = b.sortOrder ?? null
+  if (ao !== bo) {
+    if (ao === null) return 1
+    if (bo === null) return -1
+    return ao - bo
+  }
   if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1
   return compareByLoginId(a, b)
 }
