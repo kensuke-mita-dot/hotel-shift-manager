@@ -57,9 +57,11 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
     : board.staff.filter(s => s.facilityIds.some(f => sel.includes(f)))
   const subBy = useMemo(() => new Map(board.submissions.map(s => [s.staff_id, s])), [board.submissions])
   const nameBy = useMemo(() => new Map(board.staff.map(s => [s.id, s.fullName])), [board.staff])
+  const commentBy = useMemo(() => new Map(board.comments.map(c => [`${c.staff_id}|${c.date}`, c.comment])), [board.comments])
 
   const selKey = selected ? `${selected.staffId}|${selected.date}` : null
   const selReqs = selKey ? (reqs.get(selKey) ?? []) : []
+  const selComment = selKey ? commentBy.get(selKey) : undefined
 
   // マスを選んだら、今の希望を下書きに読み込む
   useEffect(() => {
@@ -200,14 +202,17 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
                     const list = reqs.get(`${s.id}|${d}`) ?? []
                     const r = list.length === 1 ? list[0] : null
                     const isSel = selected?.staffId === s.id && selected.date === d
+                    const comment = commentBy.get(`${s.id}|${d}`)
                     return (
-                      <td key={d} className="p-0.5 border-b border-l border-hs-border text-center">
+                      <td key={d} className="relative p-0.5 border-b border-l border-hs-border text-center">
+                        {/* スタッフのコメントがあるマスは左上に印 */}
+                        {comment && <span aria-label="スタッフのコメントあり" className="pointer-events-none absolute top-0 left-0 w-0 h-0 border-t-[7px] border-r-[7px] border-t-sky-500 border-r-transparent" />}
                         <button
                           onClick={() => setSelected({ staffId: s.id, date: d })}
                           className={cn('w-full min-h-[32px] rounded text-[11px] font-medium leading-tight',
                             r ? TYPE_STYLE[r.type] : list.length > 1 ? 'bg-[#eef3ea] text-[#3d6b2f]' : 'hover:bg-hs-gray-lighter text-hs-text-lighter',
                             isSel && 'ring-2 ring-hs-blue')}
-                          title={list.length ? requestText(list) : undefined}
+                          title={[list.length ? requestText(list) : '', comment ? `コメント：${comment}` : ''].filter(Boolean).join('\n') || undefined}
                         >
                           {list.length === 0 ? '·' : requestText(list, { withTime: false })}
                           {list.filter(x => x.type === 'custom' && x.start_time).map(x => (
@@ -242,6 +247,9 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
                 今：{selReqs.length ? requestText(selReqs) : 'なし'}
               </span>
               {pending && <Loader2 className="w-4 h-4 animate-spin text-hs-text-lighter" />}
+              {selComment && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">コメント：{selComment}</span>
+              )}
               <button onClick={() => setSelected(null)} className="ml-auto h-8 w-8 inline-flex items-center justify-center rounded hover:bg-hs-gray-lighter" aria-label="閉じる">
                 <X className="w-4 h-4" />
               </button>

@@ -25,6 +25,7 @@ export default async function RequestsPage({
       month={month}
       months={months}
       initialRequests={data.requests}
+      initialComments={data.comments}
       submittedAt={data.submittedAt}
       extendedUntil={data.extendedUntil}
       primaryFacilitySlots={data.primaryFacilitySlots}
