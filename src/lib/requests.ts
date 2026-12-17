@@ -17,6 +17,9 @@ export const REQUEST_ORDER: RequestType[] = ['morning', 'evening', 'both', 'nigh
 /** ほかの希望と同時に選べない種類（×＝入れない、有給） */
 export const EXCLUSIVE_REQUESTS: RequestType[] = ['off', 'paid_leave']
 
+/** 希望に添えるコメントの文字数の上限（1日あたり） */
+export const COMMENT_MAX = 100
+
 /** 時間指定の上限（1日あたり） */
 export const MAX_TIME_RANGES = 2
 

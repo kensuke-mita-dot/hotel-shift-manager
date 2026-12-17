@@ -7,7 +7,7 @@ import { saveAndSubmitRequests } from '@/app/actions/requests'
 import type { RequestType, ShiftRequest, FacilitySlot } from '@/types'
 import { REQUEST_LABEL } from '@/types'
 import { fmtTimeRange } from '@/lib/time'
-import { normalizeRequests, requestText, validateDayRequests, MAX_TIME_RANGES } from '@/lib/requests'
+import { normalizeRequests, requestText, validateDayRequests, MAX_TIME_RANGES, COMMENT_MAX } from '@/lib/requests'
 
 // ─── Calendar ────────────────────────────────────────────────────
 
@@ -63,6 +63,8 @@ interface Props {
   /** 希望を出せる月（切り替え用） */
   months: string[]
   initialRequests: ShiftRequest[]
+  /** 日ごとのコメント */
+  initialComments: { date: string; comment: string }[]
   submittedAt: string | null
   extendedUntil: string | null
   primaryFacilitySlots: FacilitySlot[]
@@ -76,6 +78,7 @@ export function WishCalendar({
   month,
   months,
   initialRequests,
+  initialComments,
   submittedAt: initialSubmittedAt,
   extendedUntil,
   primaryFacilitySlots,
@@ -94,6 +97,10 @@ export function WishCalendar({
     }
     return m
   })
+  // 日ごとのコメント（例：19時以降なら可）
+  const [comments, setComments] = useState<Map<string, string>>(
+    () => new Map(initialComments.map(c => [c.date, c.comment])),
+  )
   const [isDirty, setIsDirty] = useState(false)
   const [submittedAt, setSubmittedAt] = useState(initialSubmittedAt)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -146,12 +153,18 @@ export function WishCalendar({
     setSelectedDate(dateStr(d))
   }
 
-  function handleSetDay(list: RequestEntry[]) {
+  function handleSetDay(list: RequestEntry[], comment: string) {
     if (!selectedDate) return
     const norm = normalizeRequests(list)
+    const text = comment.trim()
     setLocal(prev => {
       const next = new Map(prev)
       if (norm.length) next.set(selectedDate, norm); else next.delete(selectedDate)
+      return next
+    })
+    setComments(prev => {
+      const next = new Map(prev)
+      if (text) next.set(selectedDate, text); else next.delete(selectedDate)
       return next
     })
     setIsDirty(true)
@@ -161,6 +174,7 @@ export function WishCalendar({
   function handleClear() {
     if (!selectedDate) return
     setLocal(prev => { const next = new Map(prev); next.delete(selectedDate); return next })
+    setComments(prev => { const next = new Map(prev); next.delete(selectedDate); return next })
     setIsDirty(true)
     setSelectedDate(null)
   }
@@ -176,7 +190,8 @@ export function WishCalendar({
       const entries = Array.from(local.entries()).flatMap(([date, list]) => list.map(e => ({
         date, type: e.type, start_time: e.start_time, end_time: e.end_time,
       })))
-      const result = await saveAndSubmitRequests(month, entries)
+      const result = await saveAndSubmitRequests(month, entries,
+        Array.from(comments.entries()).map(([date, comment]) => ({ date, comment })))
       if (result.error) {
         toast.error(result.error)
       } else {
@@ -250,6 +265,7 @@ export function WishCalendar({
             }
             const ds = dateStr(d)
             const list = local.get(ds) ?? []
+            const comment = comments.get(ds)
             const isOff = list.some(e => e.type === 'off' || e.type === 'paid_leave')
             const customs = list.filter(e => e.type === 'custom' && e.start_time && e.end_time)
             const dow = dowOfDay(d)
@@ -261,11 +277,13 @@ export function WishCalendar({
                 key={ds}
                 onClick={() => handleDayClick(d)}
                 disabled={isLocked}
-                className={`border-b border-r border-hs-border text-left pt-2 px-2 pb-1
+                className={`relative border-b border-r border-hs-border text-left pt-2 px-2 pb-1
                   h-[72px] overflow-hidden align-top
                   transition-colors active:opacity-70 ${bg}`}
               >
                 <span className={`block text-xs font-medium leading-[1.25] ${dayColor}`}>{d}</span>
+                {/* コメントがある日は右上に印 */}
+                {comment && <span aria-label="コメントあり" className="absolute top-1.5 right-1.5 text-[10px] leading-none">💬</span>}
                 {list.length > 0 && (
                   <div className="mt-1">
                     <span className={`block text-xs font-bold leading-[1.25] ${isOff ? 'text-orange-500' : 'text-hs-blue'}`}>
@@ -318,6 +336,7 @@ export function WishCalendar({
         <WishPicker
           key={selectedDate ?? ''}
           current={selectedDate ? local.get(selectedDate) ?? [] : []}
+          currentComment={selectedDate ? comments.get(selectedDate) ?? '' : ''}
           slotOptions={slotOptions}
           onDone={handleSetDay}
           onClear={handleClear}
@@ -372,12 +391,14 @@ export function WishCalendar({
 
 // ─── WishPicker（複数選択）────────────────────────────────────────
 
-function WishPicker({ current, slotOptions, onDone, onClear }: {
+function WishPicker({ current, currentComment, slotOptions, onDone, onClear }: {
   current: RequestEntry[]
+  currentComment: string
   slotOptions: SlotOption[]
-  onDone: (list: RequestEntry[]) => void
+  onDone: (list: RequestEntry[], comment: string) => void
   onClear: () => void
 }) {
+  const [comment, setComment] = useState(currentComment)
   const [picked, setPicked] = useState<Set<RequestType>>(
     () => new Set(current.filter(e => !['custom', 'off', 'paid_leave'].includes(e.type)).map(e => e.type)),
   )
@@ -414,12 +435,12 @@ function WishPicker({ current, slotOptions, onDone, onClear }: {
   })
 
   const multi = slotOptions.filter(o => !['custom', 'off', 'paid_leave'].includes(o.type))
-  const hasAny = picked.size > 0 || customs.length > 0
+  const hasAny = picked.size > 0 || customs.length > 0 || comment.trim() !== ''
 
   const done = () => onDone([
     ...Array.from(picked).map(type => ({ type })),
     ...customs.map(c => ({ type: 'custom' as RequestType, start_time: c.start, end_time: c.end })),
-  ])
+  ], comment)
 
   return (
     <div className="space-y-4">
@@ -461,6 +482,19 @@ function WishPicker({ current, slotOptions, onDone, onClear }: {
         )}
       </div>
 
+      <div>
+        <p className="text-xs text-hs-text-sub mb-1">コメント（任意）</p>
+        <input
+          value={comment}
+          onChange={e => setComment(e.target.value)}
+          maxLength={COMMENT_MAX}
+          placeholder="例：19時以降なら入れます／午前は病院のため午後から"
+          aria-label="この日のコメント"
+          className="w-full h-11 px-3 rounded-btn border border-hs-border text-base text-hs-text"
+        />
+        <p className="text-[10px] text-hs-text-lighter mt-1">管理者だけが見られます。</p>
+      </div>
+
       <button
         onClick={done}
         disabled={!hasAny}
@@ -471,20 +505,20 @@ function WishPicker({ current, slotOptions, onDone, onClear }: {
 
       <div className="flex gap-2">
         <button
-          onClick={() => onDone([{ type: 'off' }])}
+          onClick={() => onDone([{ type: 'off' }], comment)}
           className={`flex-1 h-11 rounded-btn text-sm font-medium border-2 transition-colors
             ${current.some(e => e.type === 'off') ? 'border-orange-400 bg-[#fdf0e6] text-orange-600' : 'border-hs-border text-orange-600'}`}
         >
           ×（入れない）
         </button>
         <button
-          onClick={() => onDone([{ type: 'paid_leave' }])}
+          onClick={() => onDone([{ type: 'paid_leave' }], comment)}
           className={`flex-1 h-11 rounded-btn text-sm font-medium border-2 transition-colors
             ${current.some(e => e.type === 'paid_leave') ? 'border-[#2f9e8f] bg-[#e3f4f1] text-[#1f7a6d]' : 'border-hs-border text-[#1f7a6d]'}`}
         >
           有給
         </button>
-        {current.length > 0 && (
+        {(current.length > 0 || currentComment !== '') && (
           <button
             onClick={onClear}
             className="flex-1 h-11 border border-hs-border rounded-btn text-sm text-hs-text-sub hover:text-hs-danger hover:border-red-200 transition-colors"

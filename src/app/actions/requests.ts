@@ -4,10 +4,12 @@ import { createClient } from '@/lib/supabase-server'
 import type { RequestType, ShiftRequest, FacilitySlot } from '@/types'
 import { nextMonthJST, monthRange } from '@/lib/utils'
 import { revalidatePath } from 'next/cache'
-import { validateDayRequests } from '@/lib/requests'
+import { validateDayRequests, COMMENT_MAX } from '@/lib/requests'
 
 export interface RequestsPageData {
   requests: ShiftRequest[]
+  /** 日ごとのコメント（date → コメント） */
+  comments: { date: string; comment: string }[]
   submittedAt: string | null
   extendedUntil: string | null
   primaryFacilitySlots: FacilitySlot[]
@@ -40,11 +42,12 @@ export async function fetchRequestsData(userId: string, month: string): Promise<
   const { from, to } = monthRange(month)
 
   // 枠は件数が少ないので全施設分を同時に取り、所属施設で絞る
-  const [requestsRes, submissionRes, facilitiesRes, slotsRes] = await Promise.all([
+  const [requestsRes, submissionRes, facilitiesRes, slotsRes, commentsRes] = await Promise.all([
     supabase.from('shift_requests').select('*').eq('staff_id', userId).gte('date', from).lte('date', to),
     supabase.from('request_submissions').select('submitted_at, extended_until').eq('staff_id', userId).eq('month', `${month}-01`).maybeSingle(),
     supabase.from('staff_facilities').select('facility_id, is_primary').eq('staff_id', userId),
     supabase.from('facility_slots').select('*'),
+    supabase.from('request_comments').select('date, comment').eq('staff_id', userId).gte('date', from).lte('date', to),
   ])
 
   const facilities = facilitiesRes.data ?? []
@@ -64,6 +67,8 @@ export async function fetchRequestsData(userId: string, month: string): Promise<
 
   return {
     requests: (requestsRes.data ?? []) as ShiftRequest[],
+    // SQL 015 未適用でも画面が出るように、読めなければ空にする
+    comments: commentsRes.error ? [] : (commentsRes.data ?? []) as { date: string; comment: string }[],
     submittedAt: submissionRes.data?.submitted_at ?? null,
     extendedUntil: submissionRes.data?.extended_until ?? null,
     primaryFacilitySlots,
@@ -75,6 +80,7 @@ export async function fetchRequestsData(userId: string, month: string): Promise<
 export async function saveAndSubmitRequests(
   month: string,
   entries: { date: string; type: RequestType; start_time?: string | null; end_time?: string | null }[],
+  comments: { date: string; comment: string }[] = [],
 ): Promise<{ error?: string }> {
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -82,6 +88,11 @@ export async function saveAndSubmitRequests(
   if (!requestMonthList().includes(month)) return { error: 'この月の希望は出せません' }
   const { from, to } = monthRange(month)
   if (entries.some(e => e.date < from || e.date > to)) return { error: '対象月以外の日付が含まれています' }
+  const commentRows = comments
+    .map(c => ({ date: c.date, comment: c.comment.trim() }))
+    .filter(c => c.comment)
+  if (commentRows.some(c => c.date < from || c.date > to)) return { error: '対象月以外の日付が含まれています' }
+  if (commentRows.some(c => c.comment.length > COMMENT_MAX)) return { error: `コメントは${COMMENT_MAX}文字までです` }
   // 1日に複数の希望を入れられる（「休」は単独のみ）
   const byDate = new Map<string, typeof entries>()
   for (const e of entries) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e])
@@ -114,6 +125,18 @@ export async function saveAndSubmitRequests(
       }
       return { error: error.message }
     }
+  }
+
+  // コメントも当月分を入れ替える
+  const { error: cDelError } = await supabase
+    .from('request_comments').delete().eq('staff_id', user.id).gte('date', from).lte('date', to)
+  if (cDelError) {
+    // SQL 015 未適用：コメントがなければ希望だけ提出できるようにする
+    if (commentRows.length > 0) return { error: 'コメントを保存できませんでした。管理者に連絡してください（' + cDelError.message + '）' }
+  } else if (commentRows.length > 0) {
+    const { error } = await supabase.from('request_comments')
+      .insert(commentRows.map(c => ({ staff_id: user.id, ...c })))
+    if (error) return { error: error.message }
   }
 
   const { error: submitError } = await supabase.rpc('submit_requests', { p_month: `${month}-01` })

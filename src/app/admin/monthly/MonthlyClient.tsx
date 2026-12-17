@@ -42,6 +42,7 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
   const [notes, setNotes] = useState(() => new Map(board.notes.map(n => [`${n.staff_id}|${n.date}`, n.note])))
   useEffect(() => { setNotes(new Map(board.notes.map(n => [`${n.staff_id}|${n.date}`, n.note]))) }, [board.notes])
   const [noteDraft, setNoteDraft] = useState('')
+  const commentBy = useMemo(() => new Map(board.comments.map(c => [`${c.staff_id}|${c.date}`, c.comment])), [board.comments])
   // 下の集計やマスの表示はこの2つから作る（同じ配列を使い回して、再計算を必要なときだけにする）
   const monthShifts = useMemo(
     () => allShifts.filter(s => s.date >= `${month}-01` && s.date <= `${month}-${pad(days)}`),
@@ -237,6 +238,7 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
     ? monthShifts.find(x => x.staff_id === selected.staffId && x.date === selected.date && x.facility_id === selected.facilityId) ?? selLeave
     : undefined
   const selReq = selected ? reqBy.get(`${selected.staffId}|${selected.date}`) ?? [] : []
+  const selComment = selected ? commentBy.get(`${selected.staffId}|${selected.date}`) : undefined
   const selElsewhere = selected
     ? monthShifts.filter(x => x.staff_id === selected.staffId && x.date === selected.date
         && x.facility_id !== selected.facilityId && x.id !== selShift?.id)
@@ -423,10 +425,13 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
                       warn ? 'ring-2 ring-hs-danger' : 'hover:ring-1 hover:ring-hs-blue-border',
                       isSel && 'ring-2 ring-hs-blue')
                     const note = notes.get(`${s.id}|${d}`)
-                    const title = [req.length ? `希望：${requestText(req)}` : '', note ? `メモ：${note}` : '', warn].filter(Boolean).join('\n') || undefined
+                    const comment = commentBy.get(`${s.id}|${d}`)
+                    const title = [req.length ? `希望：${requestText(req)}` : '', comment ? `希望コメント：${comment}` : '', note ? `メモ：${note}` : '', warn].filter(Boolean).join('\n') || undefined
                     return (
                       <td key={d} className="relative p-0.5 border-b border-l border-hs-border text-center align-middle">
                         {/* メモがあるマスは右上に印 */}
+                        {/* スタッフの希望コメントがあるマスは左上に印 */}
+                        {comment && <span aria-label="スタッフのコメントあり" className="pointer-events-none absolute top-0 left-0 w-0 h-0 border-t-[7px] border-r-[7px] border-t-sky-500 border-r-transparent" />}
                         {note && <span aria-label="メモあり" className="pointer-events-none absolute top-0 right-0 w-0 h-0 border-t-[7px] border-l-[7px] border-t-amber-400 border-l-transparent" />}
                         {editable ? (
                           <button onClick={() => setSelected({ staffId: s.id, date: d, facilityId: facilityForCell(s.id, d) })} className={cls} title={title}>
@@ -532,6 +537,7 @@ export function MonthlyClient({ board, facility }: { board: MonthBoard; facility
                       : `${kindLabel(selShift.kind, [])}${selShift.facility_id !== selected.facilityId ? `（${selShift.facility_id}で登録）` : ''}`)
                   : 'なし'}
                 {selReq.length > 0 && <>　希望：{requestText(selReq)}</>}
+                {selComment && <span className="ml-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">コメント：{selComment}</span>}
                 {selElsewhere.length > 0 && <span className="text-hs-warn">　{selElsewhere.map(x => `${x.facility_id}${chipLabel(x)}`).join('・')}に配置済</span>}
               </span>
               {pending && <Loader2 className="w-4 h-4 animate-spin text-hs-text-lighter" />}

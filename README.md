@@ -21,7 +21,7 @@ dot Inc. の5施設（BHJ・MAHT・BHKK・MAHNM・MAHB）向けのシフト管�
 | カレンダー連携 | `/account/calendar` | 管理者が自分の公開済みシフト（休み・有給含む）を Googleカレンダーに終日の予定で反映。ボタン一発（Google連携：`/api/google/start` → `callback`、トークンは保存しない）。予備で1件ずつ追加も可 |
 | スタッフ | `/admin/staff` | 追加（ID＋PIN発行）・氏名/所属/時給/交通費の編集・PIN再発行・提出期限の延長・停止 |
 | 確定シフト | `/staff/schedule` | 公開済みの自分のシフト |
-| 希望入力 | `/staff/requests` | 来月から3か月分の希望を提出 |
+| 希望入力 | `/staff/requests` | 来月から3か月分の希望を提出。日ごとにコメントも添えられる（管理者の希望・月間に表示） |
 | PIN変更 | `/staff/pin` | 初回ログイン時は必ずここへ誘導 |
 
 施設の切り替え（日次・月間・希望）は複数選べる。URL は `?facility=BHJ,MAHT`、`all` は全施設。
@@ -88,7 +88,7 @@ design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照
 
 ## DB（Supabase）
 
-`supabase/migrations/` を番号順に Supabase の SQL Editor で実行する。本番には 014 まで適用済み。
+`supabase/migrations/` を番号順に Supabase の SQL Editor で実行する。本番には 015 まで適用済み。
 
 | ファイル | 内容 |
 |---|---|
@@ -105,6 +105,7 @@ design_handoff_hotel_shift/  初期の設計資料・プロトタイプ（参照
 | 012_mahnm_morning_time | MAHNM の朝勤を 09:00-17:00 に（入力済み・公開済みのシフトも） |
 | 013_calendar_order_notes | 施設内の並び順、人×日のメモ（shift_notes） |
 | 014_drop_calendar_token | 使わなくなった profiles.calendar_token を削除 |
+| 015_request_comments | 希望に添えるコメント（人×日、`request_comments`）。本人は提出期限内なら書ける |
 
 DBを変える変更を入れるときは、新しい番号のファイルを追加し、本番で実行してからアプリをデプロイする。
 

@@ -290,7 +290,11 @@ export interface MonthBoard extends BoardBase {
   publish: PublishInfo[]
   /** 人×日のメモ（本人と管理者に見える） */
   notes: ShiftNote[]
+  /** スタッフが希望に添えたコメント（人×日） */
+  comments: RequestComment[]
 }
+
+export interface RequestComment { staff_id: string; date: string; comment: string }
 
 export interface ShiftNote { staff_id: string; date: string; note: string }
 
@@ -298,11 +302,11 @@ const sig = (s: { staff_id: string; date: string; kind: string; start_time: stri
   `${s.facility_id}|${s.staff_id}|${s.date}|${s.kind}|${s.start_time}|${s.end_time}`
 
 export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
-  const empty: MonthBoard = { month, facilities: [], slots: [], staff: [], shifts: [], checkShifts: [], requests: [], publish: [], notes: [] }
+  const empty: MonthBoard = { month, facilities: [], slots: [], staff: [], shifts: [], checkShifts: [], requests: [], publish: [], notes: [], comments: [] }
   // 権限チェックと読み込みを同時に始める（権限がなければ結果は返さない）
   const { from, to } = monthRange(month)
   const db = createAdminClient()
-  const [guard, base, shRes, pbRes, rqRes, ntRes] = await Promise.all([
+  const [guard, base, shRes, pbRes, rqRes, ntRes, cmRes] = await Promise.all([
     requireAdmin(),
     loadBase(),
     db.from('shifts')
@@ -313,6 +317,7 @@ export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
       .gte('date', from).lte('date', to),
     db.from('shift_requests').select('staff_id, date, type, start_time, end_time').gte('date', from).lte('date', to),
     db.from('shift_notes').select('staff_id, date, note').gte('date', from).lte('date', to),
+    db.from('request_comments').select('staff_id, date, comment').gte('date', from).lte('date', to),
   ])
   if ('error' in guard) return { ...empty, error: guard.error }
   if (base.error) return { ...empty, error: base.error }
@@ -336,7 +341,8 @@ export async function fetchMonthBoard(month: string): Promise<MonthBoard> {
 
   // メモは SQL 013 未適用でも表が出るように、読めなければ空にする
   return { ...base, month, shifts, checkShifts, requests: (rqRes.data ?? []) as BoardRequest[], publish,
-    notes: ntRes.error ? [] : (ntRes.data ?? []) as ShiftNote[] }
+    notes: ntRes.error ? [] : (ntRes.data ?? []) as ShiftNote[],
+    comments: cmRes.error ? [] : (cmRes.data ?? []) as RequestComment[] }
 }
 
 // ─── 公開 ─────────────────────────────────────────────────────
@@ -364,25 +370,28 @@ export interface RequestBoard extends BoardBase {
   month: string
   requests: BoardRequest[]
   submissions: { staff_id: string; submitted_at: string | null; extended_until: string | null }[]
+  comments: RequestComment[]
 }
 
 export async function fetchRequestBoard(month: string): Promise<RequestBoard> {
-  const empty: RequestBoard = { month, facilities: [], slots: [], staff: [], requests: [], submissions: [] }
+  const empty: RequestBoard = { month, facilities: [], slots: [], staff: [], requests: [], submissions: [], comments: [] }
   // 権限チェックと読み込みを同時に始める（権限がなければ結果は返さない）
   const { from, to } = monthRange(month)
   const db = createAdminClient()
-  const [guard, base, rqRes, sbRes] = await Promise.all([
+  const [guard, base, rqRes, sbRes, cmRes] = await Promise.all([
     requireAdmin(),
     loadBase(),
     db.from('shift_requests').select('staff_id, date, type, start_time, end_time').gte('date', from).lte('date', to),
     db.from('request_submissions').select('staff_id, submitted_at, extended_until').eq('month', `${month}-01`),
+    db.from('request_comments').select('staff_id, date, comment').gte('date', from).lte('date', to),
   ])
   if ('error' in guard) return { ...empty, error: guard.error }
   if (base.error) return { ...empty, error: base.error }
   const err = rqRes.error ?? sbRes.error
   if (err) return { ...empty, error: err.message }
 
-  return { ...base, month, requests: (rqRes.data ?? []) as BoardRequest[], submissions: sbRes.data ?? [] }
+  return { ...base, month, requests: (rqRes.data ?? []) as BoardRequest[], submissions: sbRes.data ?? [],
+    comments: cmRes.error ? [] : (cmRes.data ?? []) as RequestComment[] }
 }
 
 /** 管理者がスタッフの1日分の希望をまとめて置き換える（空配列で削除）。提出期限に関係なく書ける */
