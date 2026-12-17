@@ -4,8 +4,8 @@ import { Fragment, useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { setDayRequestsAsAdmin, type RequestBoard, type BoardRequest } from '@/app/actions/board'
-import { normalizeRequests, requestText, validateDayRequests, MAX_TIME_RANGES } from '@/lib/requests'
+import { setDayRequestsAsAdmin, setRequestCommentAsAdmin, type RequestBoard, type BoardRequest } from '@/app/actions/board'
+import { normalizeRequests, requestText, validateDayRequests, MAX_TIME_RANGES, COMMENT_MAX } from '@/lib/requests'
 import { monthRange, weekday, WEEK_JA, cn, mainFacility, parseFacilityParam, shiftMonth } from '@/lib/utils'
 import { hhmm } from '@/lib/shift-kinds'
 import { REQUEST_LABEL } from '@/types'
@@ -57,7 +57,10 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
     : board.staff.filter(s => s.facilityIds.some(f => sel.includes(f)))
   const subBy = useMemo(() => new Map(board.submissions.map(s => [s.staff_id, s])), [board.submissions])
   const nameBy = useMemo(() => new Map(board.staff.map(s => [s.id, s.fullName])), [board.staff])
-  const commentBy = useMemo(() => new Map(board.comments.map(c => [`${c.staff_id}|${c.date}`, c.comment])), [board.comments])
+  // コメント（保存は1マスずつ。表示は先に反映）
+  const [commentBy, setCommentBy] = useState(() => new Map(board.comments.map(c => [`${c.staff_id}|${c.date}`, c.comment])))
+  useEffect(() => { setCommentBy(new Map(board.comments.map(c => [`${c.staff_id}|${c.date}`, c.comment]))) }, [board.comments])
+  const [commentDraft, setCommentDraft] = useState('')
 
   const selKey = selected ? `${selected.staffId}|${selected.date}` : null
   const selReqs = selKey ? (reqs.get(selKey) ?? []) : []
@@ -70,8 +73,22 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
     setDraft(new Set(cur.filter(r => MULTI.includes(r.type)).map(r => r.type)))
     setTimes(cur.filter(r => r.type === 'custom' && r.start_time && r.end_time)
       .map(r => ({ start: r.start_time!.slice(0, 5), end: r.end_time!.slice(0, 5) })))
+    setCommentDraft(commentBy.get(selKey) ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey])
+
+  /** コメントを保存（変わっていなければ何もしない） */
+  const saveComment = (cell: Cell) => {
+    const key = `${cell.staffId}|${cell.date}`
+    const text = commentDraft.trim()
+    if ((commentBy.get(key) ?? '') === text) return
+    const before = commentBy
+    setCommentBy(prev => { const next = new Map(prev); if (text) next.set(key, text); else next.delete(key); return next })
+    start(async () => {
+      const r = await setRequestCommentAsAdmin(cell.staffId, cell.date, text)
+      if (r.error) { toast.error(r.error); setCommentBy(before) }
+    })
+  }
 
   const goNext = (cell: Cell) => {
     const idx = dates.indexOf(cell.date)
@@ -81,6 +98,7 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
 
   /** 1日分を保存して次の日へ */
   const save = (cell: Cell, items: BoardRequest[]) => {
+    saveComment(cell)
     const key = `${cell.staffId}|${cell.date}`
     const before = reqs.get(key)
     const list = normalizeRequests(items)
@@ -247,9 +265,6 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
                 今：{selReqs.length ? requestText(selReqs) : 'なし'}
               </span>
               {pending && <Loader2 className="w-4 h-4 animate-spin text-hs-text-lighter" />}
-              {selComment && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">コメント：{selComment}</span>
-              )}
               <button onClick={() => setSelected(null)} className="ml-auto h-8 w-8 inline-flex items-center justify-center rounded hover:bg-hs-gray-lighter" aria-label="閉じる">
                 <X className="w-4 h-4" />
               </button>
@@ -306,7 +321,18 @@ export function RequestsClient({ board, facility }: { board: RequestBoard; facil
                 </button>
               </span>
             </div>
-            <p className="text-[11px] text-hs-text-lighter mt-2">朝・夕・朝夕・夜は複数選べます（例：朝と夜のどちらでも可）。時間指定は2つまで（例：8:00〜13:00と14:30〜22:00）。「×（入れない）」「有給」「消す」は押すとすぐ保存して次の日へ進みます。</p>
+            <div className="flex items-center gap-2 mt-2">
+              <input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} maxLength={COMMENT_MAX}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); saveComment(selected) } }}
+                placeholder="コメント（例：19時以降なら可）。管理者だけが見られます"
+                aria-label="この日の希望コメント"
+                className="flex-1 min-w-0 h-9 px-3 rounded-btn border border-hs-input-border text-base md:text-sm" />
+              <button onClick={() => saveComment(selected)} disabled={(selComment ?? '') === commentDraft.trim()}
+                className="h-9 px-3 rounded-btn text-sm border border-hs-border bg-white text-hs-text disabled:opacity-40">
+                {commentDraft.trim() || !selComment ? 'コメントを保存' : 'コメントを消す'}
+              </button>
+            </div>
+            <p className="text-[11px] text-hs-text-lighter mt-2">朝・夕・朝夕・夜は複数選べます（例：朝と夜のどちらでも可）。時間指定は2つまで（例：8:00〜13:00と14:30〜22:00）。「×（入れない）」「有給」「消す」は押すとすぐ保存して次の日へ進みます。コメントは希望を決定するときにも一緒に保存されます。</p>
           </div>
         </div>
       )}
