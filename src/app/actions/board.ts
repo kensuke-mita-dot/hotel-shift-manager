@@ -8,7 +8,7 @@ import { requireAdmin } from '@/lib/auth-guard'
 import { addDays, monthRange, facilityRank, mainFacility, compareStaffInFacility } from '@/lib/utils'
 import { KIND_BOTH, KIND_CUSTOM, LEAVE_KINDS, bothTimes } from '@/lib/shift-kinds'
 import type { Facility, FacilitySlot, RequestType } from '@/types'
-import { validateDayRequests, REQUEST_ORDER } from '@/lib/requests'
+import { validateDayRequests, REQUEST_ORDER, COMMENT_MAX } from '@/lib/requests'
 
 export interface BoardStaff {
   id: string
@@ -432,6 +432,26 @@ export async function setDayRequestsAsAdmin(input: {
     }
   }
   revalidatePath('/admin', 'layout')
+  return {}
+}
+
+/** 管理者が希望のコメントを書く（空文字なら消す）。提出期限に関係なく書ける */
+export async function setRequestCommentAsAdmin(staffId: string, date: string, comment: string): Promise<{ error?: string }> {
+  const guard = await requireAdmin()
+  if ('error' in guard) return { error: guard.error }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: '日付が不正です' }
+  const text = comment.trim()
+  if (text.length > COMMENT_MAX) return { error: `コメントは${COMMENT_MAX}文字までです` }
+
+  const db = createAdminClient()
+  const { error } = text
+    ? await db.from('request_comments').upsert(
+        { staff_id: staffId, date, comment: text, updated_at: new Date().toISOString() },
+        { onConflict: 'staff_id,date' })
+    : await db.from('request_comments').delete().eq('staff_id', staffId).eq('date', date)
+  if (error) return { error: error.message }
+  revalidatePath('/admin', 'layout')
+  revalidatePath('/staff/requests')
   return {}
 }
 
